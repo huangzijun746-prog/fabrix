@@ -1,0 +1,41 @@
+.idea
+.vscode
+.zed
+upload
+*.exe
+*.db
+build
+*.db-journal
+logs
+/__debug_bin*
+.DS_Store
+tiktoken_cache
+.eslintcache
+.gocache
+.gomodcache/
+.cache
+web/bun.lock
+plans
+.env
+._*
+node_modules
+.worktreeinclude
+dist
+
+electron/node_modules
+electron/dist
+data/
+.gomodcache/
+.gocache-temp
+.gopath
+*.pem
+
+# 本地 pnpm 内容寻址存储（体积大，不应入库）
+.pnpm-store/
+
+# 本地备份 / 设计过程产物，不属于产品源码
+_work/
+
+# 环境变量备份（可能含密钥）；.env.example 仍正常入库
+.env.bak*
+

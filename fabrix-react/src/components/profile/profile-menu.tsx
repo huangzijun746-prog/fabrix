@@ -1,0 +1,71 @@
+import { useNavigate } from 'react-router-dom';
+import {
+  Bookmark, LogOut, ChevronRight, FileImage, Sparkles,
+} from 'lucide-react';
+import { useAuthStore } from '@/store/auth';
+import { logout } from '@/api/auth';
+import type { UserStats } from '@/api/user';
+
+interface Props {
+  stats: UserStats | null;
+  collectCount?: number;
+}
+
+export default function ProfileMenu({ stats, collectCount = 0 }: Props) {
+  const navigate = useNavigate();
+  const clearAuth = useAuthStore((s) => s.clearAuth);
+
+  const handleLogout = async () => {
+    await logout(); // 通知服务端使 token 失效
+    clearAuth();    // 清除 auth localStorage + store
+    navigate('/');
+  };
+
+  const sections = [
+    {
+      title: '我的服务',
+      items: [
+        { icon: FileImage, label: '我的帖子', desc: `${stats?.postCount ?? 0} 篇`, onClick: () => navigate('/my-posts') },
+        { icon: Sparkles, label: '我的搭配', desc: 'AI 穿搭方案', onClick: () => navigate('/outfit') },
+        { icon: Bookmark, label: '我的收藏', desc: `${collectCount} 篇内容`, onClick: () => navigate('/wishlist') },
+      ],
+    },
+    {
+      title: '',
+      items: [
+        { icon: LogOut, label: '退出登录', danger: true, onClick: handleLogout },
+      ],
+    },
+  ] as const;
+
+  return (
+    <div className="mt-4 space-y-3 px-6 lg:px-8">
+      {sections.map((section, si) => (
+        <div key={si}>
+          {section.title && (
+            <p className="text-xs font-medium text-neutral-400 mb-2 tracking-wide">{section.title}</p>
+          )}
+          <div
+            className="bg-white rounded-2xl border border-neutral-100 overflow-hidden"
+            style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}
+          >
+            {section.items.map((item, ii) => (
+              <button
+                key={item.label}
+                onClick={item.onClick}
+                className={`w-full flex items-center gap-3 px-4 py-3.5 hover:bg-neutral-50 transition-colors
+                  ${ii < section.items.length - 1 ? 'border-b border-neutral-50' : ''}
+                  ${'danger' in item && item.danger ? 'text-red-500' : 'text-neutral-700'}`}
+              >
+                <item.icon size={16} className={'danger' in item && item.danger ? 'text-red-400' : 'text-neutral-400'} />
+                <span className="flex-1 text-sm text-left font-medium">{item.label}</span>
+                {'desc' in item && item.desc && <span className="text-xs text-neutral-400">{item.desc}</span>}
+                {!('danger' in item && item.danger) && <ChevronRight size={14} className="text-neutral-300" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

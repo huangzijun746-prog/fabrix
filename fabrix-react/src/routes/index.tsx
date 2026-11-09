@@ -1,0 +1,71 @@
+import { lazy, Suspense } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+
+import PublicLayout from "@/layouts/public-layout";
+import AppShell from "@/layouts/app-shell";
+import RequireAuth from "@/routes/guards/require-auth";
+import RequireGuest from "@/routes/guards/require-guest";
+
+// ── Public pages (code-split) ──────────────────────────────────────────────
+const IndexPage = lazy(() => import("@/pages/index"));
+
+// ── Guest-only pages ───────────────────────────────────────────────────────
+const LoginPage = lazy(() => import("@/pages/login"));
+const RegisterPage = lazy(() => import("@/pages/register"));
+
+// ── Auth-required pages ────────────────────────────────────────────────────
+const FeedPage = lazy(() => import("@/pages/feed"));
+const WardrobePage = lazy(() => import("@/pages/wardrobe"));
+const OutfitPage = lazy(() => import("@/pages/outfit"));
+const ProfilePage = lazy(() => import("@/pages/profile"));
+const FeedDetailPage = lazy(() => import("@/pages/feed-detail"));
+const UserProfilePage = lazy(() => import("@/pages/user-profile"));
+const FollowsPage = lazy(() => import("@/pages/follows"));
+const WishlistPage = lazy(() => import("@/pages/wishlist"));
+const MyPostsPage = lazy(() => import("@/pages/my-posts"));
+
+// Simple full-screen spinner shown during lazy load
+function PageLoader() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-white">
+      <div className="w-6 h-6 rounded-full border-2 border-neutral-200 border-t-neutral-900 animate-spin" />
+    </div>
+  );
+}
+
+export default function AppRoutes() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        {/* ── Public routes ── */}
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<IndexPage />} />
+        </Route>
+
+        {/* ── Guest-only routes (redirect to /feed if logged in) ── */}
+        <Route element={<RequireGuest />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
+
+        {/* ── Auth-required routes (redirect to /login if not logged in) ── */}
+        <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route path="/feed" element={<FeedPage />} />
+            <Route path="/feed/:id" element={<FeedDetailPage />} />
+            <Route path="/user/:userId" element={<UserProfilePage />} />
+            <Route path="/wardrobe" element={<WardrobePage />} />
+            <Route path="/outfit" element={<OutfitPage />} />
+            <Route path="/follows" element={<FollowsPage />} />
+            <Route path="/wishlist" element={<WishlistPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/my-posts" element={<MyPostsPage />} />
+          </Route>
+        </Route>
+
+        {/* ── Fallback ── */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}
