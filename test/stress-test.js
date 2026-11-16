@@ -7,7 +7,7 @@
  * 因此测试分阶段进行，每个端点独立测试，避免触发全局封禁。
  *
  * 用法：node test/stress-test.js [baseUrl]
- * 默认 baseUrl: http://localhost:3000
+ * 默认 baseUrl: http://localhost:3100
  */
 
 const autocannon = require('autocannon');
