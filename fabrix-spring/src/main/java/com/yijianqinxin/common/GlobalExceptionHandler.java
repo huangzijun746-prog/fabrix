@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.UUID;
 
@@ -36,11 +37,12 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(msg, 422, requestId(req)));
     }
 
-    @ExceptionHandler(NoHandlerFoundException.class)
-    public ResponseEntity<ApiResponse<Void>> notFound(NoHandlerFoundException e, HttpServletRequest req) {
-        String msg = "Resource not found: " + e.getRequestURL();
+    @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+    public ResponseEntity<ApiResponse<Void>> notFound(Exception e, HttpServletRequest req) {
+        String url = e instanceof NoHandlerFoundException n
+                ? n.getRequestURL() : ((NoResourceFoundException) e).getResourcePath();
         return ResponseEntity.status(404)
-                .body(ApiResponse.error(msg, 404, requestId(req)));
+                .body(ApiResponse.error("接口不存在: " + url, 404, requestId(req)));
     }
 
     @ExceptionHandler(Exception.class)

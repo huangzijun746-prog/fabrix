@@ -96,7 +96,7 @@
                     │   Service Layer（业务逻辑）         │
                     ├──────────────┬────────────────────┤
                     │  PostgreSQL   │       Redis         │
-                    │  (主数据库)    │  (缓存 / 限流 / 锁)  │
+                    │  (主数据库)    │ (缓存 / 验证码 / 黑名单)│
                     └──────────────┴────────────────────┘
                                    │
                     ┌──────────────┴────────────────────┐
@@ -120,7 +120,7 @@
 | Web 框架 | **Spring Boot 3.2.5** | Web + Validation + JPA |
 | 数据访问 | **Spring Data JPA** | 实体映射 + Repository |
 | 主数据库 | **PostgreSQL** | 核心业务数据（用户、衣橱、搭配、社区内容等） |
-| 缓存 | **Redis (ioredis)** | 缓存、限流、分布式锁、验证码、浏览量计数 |
+| 缓存 | **Redis (Spring Data Redis)** | 缓存、验证码、Token 黑名单、浏览量计数 |
 | 认证 | **JWT（jjwt）+ BouncyCastle** | 双 Token（Access + Refresh）+ AES 加密载荷（scrypt 派生密钥） |
 | 参数校验 | **Jakarta Bean Validation** | 请求参数运行时校验 |
 | 密码 | **BouncyCastle scrypt** | 加盐哈希，账号密码登录（与历史数据兼容） |
@@ -223,7 +223,7 @@
 | **账号密码登录** | `POST /users/login/password`，密码使用 **scrypt** 加盐哈希校验 |
 | **注册** | `POST /users/register`，创建账号（account + passwordHash） |
 
-> 说明：保留了真实短信验证码的接口（`/users/otp/:type`）与短信网关接入位，但默认演示走虚拟验证码，无需真实短信。
+> 说明：演示环境默认走虚拟验证码（不依赖真实短信）；如需接入真实短信网关，可在 `UsersService` 的验证码发送处扩展。
 
 - **双 Token**：Access Token（短期）+ Refresh Token（长期），前端 401 自动静默续签
 - **Token 载荷加密**：JWT payload 使用 AES 加密
@@ -474,9 +474,9 @@ pnpm dev
 
 - **Token 载荷加密**：JWT payload 使用 AES 加密，泄露也无法直接读取用户信息
 - **双 Token 机制**：Access（短期）+ Refresh（长期），支持静默续签
-- **Redis 黑名单**：即时吊销已发放 Token
-- **IP 限流**：滑动窗口限流 + 超限自动封禁
-- **密码哈希**：scrypt + 随机盐，`timingSafeEqual` 恒定时间比较
+- **Redis 黑名单**：登出即把 Token 的 jti 写入黑名单（剩余有效期），即时吊销
+- **密码哈希**：scrypt + 随机盐，`MessageDigest.isEqual` 恒定时间比较
+- **参数校验**：所有请求 DTO 均带 Bean Validation 注解，非法参数统一 422 拒绝
 - **虚拟验证码**：前端生成、服务端 Redis 缓存校验，避免演示环境依赖真实短信
 
 ### 7.2 性能优化
