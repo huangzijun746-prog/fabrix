@@ -32,7 +32,7 @@ export default function FeedAIPick() {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<ScheduleEvent | null>(null);
   const { data: outfit, loading: outfitLoading, empty: outfitEmpty, refresh } = useWardrobeOutfit({
-    weather: weather?.condition,
+    weather: weather ? `${weather.condition} ${weather.temp}` : undefined,
     schedule: schedule.map((e) => e.label),
   });
 

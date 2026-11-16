@@ -1,6 +1,6 @@
 import { useAuthStore } from "@/store/auth";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:3000/api";
+const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:3100/api";
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 

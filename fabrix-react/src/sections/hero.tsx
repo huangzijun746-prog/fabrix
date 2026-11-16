@@ -27,19 +27,8 @@ export default function Hero() {
       </div>
 
       <div className="relative z-10 w-full max-w-[720px] px-6 pt-20 pb-24 text-center">
-        {/* 结形标记：首屏唯一的图像元素，给大字一个视觉落点 */}
-        <img
-          alt=""
-          aria-hidden="true"
-          className="mx-auto w-11 h-11 sm:w-12 sm:h-12 animate-rise motion-reduce:animate-none"
-          height={48}
-          src="/logo-96.png"
-          style={{ animationDelay: `${REVEAL[0]}ms` }}
-          width={48}
-        />
-
         <h1
-          className="mt-7 text-5xl sm:text-7xl lg:text-8xl font-semibold tracking-tight leading-[1.06] text-neutral-900 animate-rise motion-reduce:animate-none"
+          className="text-5xl sm:text-7xl lg:text-8xl font-semibold tracking-tight leading-[1.06] text-neutral-900 animate-rise motion-reduce:animate-none"
           style={{ animationDelay: `${REVEAL[1]}ms` }}
         >
           衣见倾心

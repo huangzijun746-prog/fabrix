@@ -104,7 +104,7 @@ export default function OutfitPage() {
   const { data: weather } = useWeather();
   const { data: schedule } = useSchedule();
   const { data: outfit, loading, empty, refresh } = useWardrobeOutfit({
-    weather: weather?.condition,
+    weather: weather ? `${weather.condition} ${weather.temp}` : undefined,
     schedule: schedule.map((e) => e.label),
   });
   const saved = useSavedOutfits();

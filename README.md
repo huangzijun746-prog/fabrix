@@ -5,10 +5,10 @@
 **AI 智能衣橱 × AI 智能搭配 × 时尚社区 的一体化 Web 应用**
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Hono](https://img.shields.io/badge/Hono-4.x-E36002?logo=hono&logoColor=white)](https://hono.dev/)
+[![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-6.x-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Drizzle](https://img.shields.io/badge/Drizzle_ORM-0.45-C5F74F?logo=drizzle&logoColor=black)](https://orm.drizzle.team/)
+[![Spring_Boot](https://img.shields.io/badge/Spring_Boot-3.2.5-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.x-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -88,10 +88,10 @@
                                    │ HTTP
                                    ▼
                     ┌──────────────────────────────────┐
-                    │       API Gateway (Hono)          │
-                    │  CORS · RateLimit · JWT · Response │
+                    │      API Gateway (Spring Boot)   │
+                    │  CORS · JWT · Response 统一格式    │
                     ├──────────────────────────────────┤
-                    │   Router（6 个路由模块）           │
+                    │   Controller（6 个路由模块）       │
                     ├──────────────────────────────────┤
                     │   Service Layer（业务逻辑）         │
                     ├──────────────┬────────────────────┤
@@ -112,20 +112,19 @@
 
 ### 2.2 技术栈
 
-#### 后端 (`fabrix-hono`)
+#### 后端 (`fabrix-spring`)
 
 | 分类 | 技术 | 说明 |
 |------|------|------|
-| 运行时 | Node.js（ES Module） | — |
-| Web 框架 | **Hono 4.x** | 超轻量，基于 Web Standard API |
-| ORM | **Drizzle ORM 0.45** | 类型安全、零抽象的 SQL 构建器 |
+| 运行时 | **Java 17** | — |
+| Web 框架 | **Spring Boot 3.2.5** | Web + Validation + JPA |
+| 数据访问 | **Spring Data JPA** | 实体映射 + Repository |
 | 主数据库 | **PostgreSQL** | 核心业务数据（用户、衣橱、搭配、社区内容等） |
 | 缓存 | **Redis (ioredis)** | 缓存、限流、分布式锁、验证码、浏览量计数 |
-| 认证 | **JWT（hono/jwt）** | 双 Token（Access + Refresh）+ 加密载荷 |
-| 参数校验 | **Zod 4.x** | 请求参数运行时校验 |
-| 密码 | **Node crypto (scrypt)** | 加盐哈希，账号密码登录 |
-| 日志 | **Pino** | 结构化日志 |
-| 日志库(可选) | MySQL (mysql2) | 未配置时自动跳过日志写入 |
+| 认证 | **JWT（jjwt）+ BouncyCastle** | 双 Token（Access + Refresh）+ AES 加密载荷（scrypt 派生密钥） |
+| 参数校验 | **Jakarta Bean Validation** | 请求参数运行时校验 |
+| 密码 | **BouncyCastle scrypt** | 加盐哈希，账号密码登录（与历史数据兼容） |
+| 日志 | **Spring Boot Logging** | 控制台结构化日志 |
 
 #### 前端 (`fabrix-react`)
 
@@ -144,45 +143,35 @@
 
 ```
 衣见倾心智能穿搭平台/
-├── fabrix-hono/                        # 后端服务
-│   ├── src/
-│   │   ├── index.ts                    # 应用入口（中间件 / 路由 / 设置初始化）
-│   │   ├── router/index.ts             # 路由聚合（6 个模块）
-│   │   ├── controller/                 # 控制器层（HTTP 入口）
-│   │   │   ├── user.controller.ts      # 认证 / 用户
-│   │   │   ├── wardrobe.controller.ts  # 衣橱 / AI 识图 / AI 搭配
-│   │   │   ├── feed.controller.ts      # 社区 Feed / 日程
-│   │   │   ├── ai.controller.ts        # AI 润色 / 生图
-│   │   │   ├── upload.controller.ts    # 图片上传
-│   │   │   └── settings.controller.ts  # 系统设置
-│   │   ├── services/                   # 业务逻辑层
-│   │   │   ├── users.service.ts        # 用户 / 注册登录
-│   │   │   ├── ai.service.ts           # AI 文本润色
-│   │   │   ├── ai-image.service.ts     # AI 生图
-│   │   │   ├── wardrobe.service.ts     # 智能衣橱 + AI 识图/搭配 + 搭配收藏
-│   │   │   ├── feed.service.ts         # Feed
-│   │   │   ├── feed-comment.service.ts # Feed 评论
-│   │   │   ├── schedule.service.ts     # 日程
-│   │   │   ├── settings.service.ts     # 系统设置
-│   │   │   ├── upload.service.ts       # 阿里云 OSS 上传
-│   │   │   └── notification.service.ts # 站内通知（静默写库）
-│   │   ├── repositories/               # 数据访问层
-│   │   │   ├── schema/                 # Drizzle 表定义
-│   │   │   ├── pg-client.ts            # PostgreSQL 连接
-│   │   │   └── redis-client.ts         # Redis 连接
-│   │   ├── middlewares/                # 中间件
-│   │   │   ├── auth.ts / tokenManager.ts
-│   │   │   ├── ipLimitHandler.ts       # IP 限流
-│   │   │   ├── responseHandler.ts      # 统一响应格式
-│   │   │   └── timer.ts
-│   │   ├── lib/                        # 公共库
-│   │   │   ├── ai-client.ts            # AI 客户端（OpenAI 兼容，多供应商按序降级）
-│   │   │   ├── ai-image-client.ts      # AI 生图客户端（/images/generations）
-│   │   │   ├── ai-prompts.ts           # 提示词模板
-│   │   │   ├── exceptions.ts           # 业务异常
-│   │   │   └── logger.ts               # Pino 日志
-│   │   └── types/                      # TypeScript 类型定义
-│   └── drizzle/                        # 数据库迁移文件
+├── fabrix-spring/                       # 后端服务（Spring Boot 3.2.5 / Java 17）
+│   ├── src/main/java/com/yijianqinxin/
+│   │   ├── FabrixApplication.java       # 应用入口
+│   │   ├── controller/                  # 控制器层（HTTP 入口）
+│   │   │   ├── UserController.java      # 认证 / 用户 / 社交
+│   │   │   ├── WardrobeController.java  # 衣橱 / AI 识图 / AI 搭配 / 点评 / 收藏
+│   │   │   ├── FeedController.java      # 社区 Feed / 评论 / 日程 / 天气
+│   │   │   ├── AiController.java        # AI 润色（SSE 流式）/ 生图
+│   │   │   ├── UploadController.java    # 图片上传（OSS）
+│   │   │   └── SettingsController.java  # 系统设置
+│   │   ├── service/                     # 业务逻辑层
+│   │   │   ├── UsersService.java        # 用户 / 注册登录 / 社交
+│   │   │   ├── WardrobeService.java     # 智能衣橱 + AI 识图/搭配 + 确定性兜底规则
+│   │   │   ├── FeedService.java         # Feed / 点赞 / 收藏 / 天气
+│   │   │   ├── FeedCommentService.java  # Feed 评论
+│   │   │   ├── ScheduleService.java     # 日程
+│   │   │   ├── AiService.java           # AI 文案润色（SSE）
+│   │   │   ├── AiImageService.java      # AI 生图 + OSS 转存
+│   │   │   ├── UploadService.java       # 阿里云 OSS 上传（V1 签名）
+│   │   │   ├── NotificationService.java # 站内通知（静默写库）
+│   │   │   └── TokenManager.java        # Token 签发 / 刷新 / 黑名单
+│   │   ├── entity/ + repository/        # JPA 实体 + Spring Data Repository
+│   │   ├── security/                    # 认证拦截器 / scrypt 兼容 / 密码
+│   │   ├── ai/                          # AI 客户端（多供应商 failover）+ 提示词
+│   │   ├── dto/                         # 请求/响应 DTO + Bean Validation
+│   │   ├── common/                      # 统一响应 / 全局异常
+│   │   └── config/                      # CORS / 认证配置 / 请求 ID
+│   ├── db/schema.sql                    # 全量建表脚本（28 表，空库直接执行）
+│   └── src/main/resources/application.yml
 │
 ├── fabrix-react/                       # 前端应用
 │   ├── src/
@@ -329,7 +318,7 @@
 
 ## 4. 数据模型
 
-系统以 **PostgreSQL** 为主库、**Redis** 为缓存，通过 Drizzle ORM 管理 Schema；MySQL 为可选的日志库（未配置时跳过）。
+系统以 **PostgreSQL** 为主库、**Redis** 为缓存，通过 Spring Data JPA 访问数据，Schema 由 `fabrix-spring/db/schema.sql` 管理。
 
 ### 核心实体关系
 
@@ -370,46 +359,39 @@ users ─────────┬────── feed_items ──┬─�
 
 | 依赖 | 最低版本 | 必填 |
 |------|---------|------|
-| Node.js | 18+ | ✅ |
+| Java (JDK) | 17+ | ✅ |
+| Maven | 3.8+ | ✅ |
+| Node.js | 18+ | ✅（前端构建） |
 | pnpm | 9+ | ✅ |
 | PostgreSQL | 15+ | ✅ |
 | Redis | 7+ | ✅ |
-| MySQL | 8+ | ❌（可选，日志库） |
 
 ### 5.2 后端部署
 
 ```bash
 # 1. 进入后端目录
-cd fabrix-hono
+cd fabrix-spring
 
-# 2. 安装依赖
-pnpm install
+# 2. 初始化数据库（全新环境执行一次即可）
+psql -U postgres -c "CREATE DATABASE fabrix"
+psql -U postgres -d fabrix -f db/schema.sql   # 建全部表（28 张，含枚举/外键/索引）
 
 # 3. 配置环境变量
 cp .env.example .env
 # 编辑 .env：数据库连接、JWT 密钥、AI（SenseAudio 优先 / 智谱兜底）、阿里云 OSS、高德地图等
 # 只配一组 AI 也能跑：AI_COMPANY_* 留空则全程走智谱，AI_API_* 留空则只用公司模型
 
-# 4. 数据库迁移（创建全部表，含 outfits 搭配收藏表）
-pnpm db:migrate
-# 预览将要执行的 SQL（不实际改动）：
-# pnpm db:migrate:dry
-
-# 5. (可选) 填充种子数据（仅演示用户与工作室，不含社区帖子）
-#    注意：脚本会先清空现有用户 / 衣橱 / 搭配 / 社区数据，仅用于全新库
-pnpm db:seed
-
-# 6. 启动开发服务器（热重载，基于 tsx）
-pnpm dev
+# 4. 启动开发服务器
+mvn spring-boot:run
 ```
 
-服务启动后：HTTP API 地址为 `http://localhost:3000/api/v1`。
+服务启动后：HTTP API 地址为 `http://localhost:3100/api/v1`。
 
 生产模式（编译后运行，推荐用于部署与验收）：
 
 ```bash
-pnpm build      # tsc 编译到 dist/
-pnpm start      # node dist/index.js
+mvn -q package -DskipTests
+java -jar target/fabrix-api-*.jar
 ```
 
 ### 5.3 前端部署
@@ -422,7 +404,7 @@ cd fabrix-react
 pnpm install
 
 # 3. 配置接口地址（.env）
-# VITE_API_BASE=http://127.0.0.1:3000/api
+# VITE_API_BASE=http://127.0.0.1:3100/api
 
 # 4. 启动开发服务器
 pnpm dev
@@ -437,7 +419,7 @@ pnpm dev
 
 | 变量 | 必填 | 说明 |
 |------|------|------|
-| `PORT` | ✅ | HTTP 服务端口（默认 3000） |
+| `PORT` | ✅ | HTTP 服务端口（默认 3100） |
 | `JWT_SECRET` | ✅ | JWT 签名密钥 |
 | `REFRESH_SECRET` | ✅ | Refresh Token 密钥 |
 | `ENCRYPTION_KEY` | ✅ | Token 载荷加密密钥 |
@@ -449,7 +431,6 @@ pnpm dev
 | `AI_IMAGE_API_BASE` / `AI_IMAGE_API_KEY` / `AI_IMAGE_MODEL` | ❌ | 生图 AI（智谱 CogView，如 `cogview-3-flash`） |
 | `OSS_REGION` / `OSS_BUCKET` / `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | ❌ | 阿里云 OSS（图片上传） |
 | `OSS_PUBLIC_BASE_URL` / `OSS_DIR` / `OSS_OBJECT_ACL` | ❌ | OSS 可选：自定义域名 / 目录前缀 / 对象 ACL |
-| `MYSQL_*` | ❌ | MySQL 日志库（不配置则跳过） |
 | `SMS_*` | ❌ | 真实短信网关（默认用虚拟验证码，可不配） |
 
 > **阿里云 OSS 提示**：若 Bucket 开启了「阻止公共访问」，需先在控制台关闭；本项目默认给每个上传对象打 `x-oss-object-acl: public-read`，Bucket 可保持私有。

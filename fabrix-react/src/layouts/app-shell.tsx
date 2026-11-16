@@ -165,8 +165,7 @@ export default function AppShell() {
       {/* ── Mobile top header ─────────────────── */}
       <header className="lg:hidden sticky top-0 z-40 bg-white/30 backdrop-blur-xl border-b border-neutral-100/20">
         <div className="flex items-center justify-between px-4 h-12">
-          <div className="flex items-center gap-2">
-            <img alt="" className="w-6 h-6 shrink-0" src="/logo-96.png" />
+          <div className="flex items-center">
             <span className="text-base font-semibold tracking-tight">
               衣见倾心
             </span>
@@ -194,8 +193,7 @@ export default function AppShell() {
         {/* ── Desktop left sidebar ─────────────── */}
         <aside className="hidden lg:flex flex-col fixed top-0 left-0 h-screen w-60 xl:w-64 border-r border-neutral-100 bg-white z-40 overflow-y-auto">
           <div className="px-5 py-5 border-b border-neutral-100">
-            <div className="flex items-center gap-2.5">
-              <img alt="" className="w-7 h-7 shrink-0" src="/logo-96.png" />
+            <div className="flex items-center">
               <span className="text-base font-semibold tracking-tight text-neutral-900">
                 衣见倾心
               </span>

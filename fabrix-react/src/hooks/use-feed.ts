@@ -3,7 +3,7 @@
  * 统一管理 weather / schedule / aiPick / feedItems 的请求、缓存、加载状态
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useCacheStore } from "@/store/cache";
 import { useFeedLikeStore } from "@/store/feed-like";
 import {
@@ -139,11 +139,24 @@ export function useWardrobeOutfit(ctx?: { weather?: string; schedule?: string[] 
   const [loading, setLoading] = useState(!data);
   const [empty, setEmpty] = useState(false);
 
+  // ctx 用 ref 存最新值：天气/日程是异步加载的，首次渲染时还是空，
+  // refresh（换一套）要读最新值而不是陈旧闭包。
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+
+  // 天气/日程是否已就位（undefined 表示调用方没传，视为永远就绪）
+  const ctxReady = ctx === undefined || ctx.weather !== undefined;
+
+  // 只在 ctx 就绪时自动发一次初始请求；force（换一套）后不再自动重发，
+  // 否则初始 effect 会在 setData 触发 fetch 重建后再发一次非 force 请求，
+  // 命中刚写入的缓存，把「换一套」的结果又盖回旧推荐。
+  const initialFetched = useRef(false);
+
   const fetch = useCallback((refresh = false) => {
     if (!refresh && data) return;
     setLoading(true);
     setEmpty(false);
-    getWardrobeAIPick({ ...ctx, force: refresh })
+    getWardrobeAIPick({ ...ctxRef.current, force: refresh })
       .then((res) => {
         if (!res.items || res.items.length === 0) {
           setEmpty(true);
@@ -156,7 +169,13 @@ export function useWardrobeOutfit(ctx?: { weather?: string; schedule?: string[] 
       .finally(() => setLoading(false));
   }, [data]);
 
-  useEffect(() => { fetch(false); }, []);
+  // 等 ctx 就绪（天气加载完）才发首次请求，避免用空天气生成并被
+  // 后端当日缓存占住；之后 ctx 变化不自动重拉（点「换一套」force 重新生成）。
+  useEffect(() => {
+    if (!ctxReady || initialFetched.current) return;
+    initialFetched.current = true;
+    fetch(false);
+  }, [ctxReady, fetch]);
 
   const refresh = useCallback(() => {
     cache.invalidate(KEYS.wardrobeOutfit);
