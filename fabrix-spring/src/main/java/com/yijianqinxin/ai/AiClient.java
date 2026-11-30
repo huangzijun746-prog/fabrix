@@ -44,6 +44,8 @@ public class AiClient {
     private final String companyKey;
     private final String companyModel;
     private final String companyVisionModel;
+    /** 新 SenseAudio 网关（token.sensetime.com）默认输出 reasoning，会吃光 max_tokens 导致正文为空 */
+    private final boolean companyDisableThinking;
 
     private final String ownBase;
     private final String ownKey;
@@ -58,11 +60,13 @@ public class AiClient {
             @Value("${AI_API_BASE:}") String ownBase,
             @Value("${AI_API_KEY:}") String ownKey,
             @Value("${AI_MODEL:glm-4-flash}") String ownModel,
-            @Value("${AI_VISION_MODEL:glm-4v}") String ownVisionModel) {
+            @Value("${AI_VISION_MODEL:glm-4v}") String ownVisionModel,
+            @Value("${AI_COMPANY_DISABLE_THINKING:false}") String companyDisableThinking) {
         this.companyBase = trim(companyBase);
         this.companyKey = companyKey == null ? "" : companyKey.trim();
         this.companyModel = blankToNull(companyModel);
         this.companyVisionModel = blankToNull(companyVisionModel);
+        this.companyDisableThinking = "true".equalsIgnoreCase(companyDisableThinking == null ? "" : companyDisableThinking.trim());
         this.ownBase = trim(ownBase);
         this.ownKey = ownKey == null ? "" : ownKey.trim();
         this.ownModel = blankToNull(ownModel);
@@ -157,7 +161,7 @@ public class AiClient {
             if (provider.model == null) continue;
             try {
                 String body = mapper.writeValueAsString(
-                        buildRequestBody(provider.model, messages, completion.temperature(), completion.maxTokens(), true));
+                        buildRequestBody(provider.model, messages, completion.temperature(), completion.maxTokens(), true, provider.disableThinking));
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(provider.baseUrl + "/chat/completions"))
                         .header("Content-Type", "application/json")
@@ -252,7 +256,7 @@ public class AiClient {
             if (model == null) continue;
 
             try {
-                String body = mapper.writeValueAsString(buildRequestBody(model, messages, temperature, maxTokens, false));
+                String body = mapper.writeValueAsString(buildRequestBody(model, messages, temperature, maxTokens, false, provider.disableThinking));
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(provider.baseUrl + "/chat/completions"))
                         .header("Content-Type", "application/json")
@@ -294,7 +298,8 @@ public class AiClient {
     /* ── 请求体组装 ───────────────────────────── */
 
     private ObjectNode buildRequestBody(String model, List<ChatMessage> messages,
-                                        double temperature, int maxTokens, boolean stream) {
+                                        double temperature, int maxTokens, boolean stream,
+                                        boolean disableThinking) {
         ObjectNode root = mapper.createObjectNode();
         root.put("model", model);
         ArrayNode msgArray = root.putArray("messages");
@@ -322,12 +327,18 @@ public class AiClient {
         root.put("temperature", temperature);
         root.put("max_tokens", maxTokens);
         root.put("stream", stream);
+        // 关闭思考过程：新网关默认输出 reasoning，小 max_tokens 下正文会被吃光
+        if (disableThinking) {
+            ObjectNode thinking = root.putObject("thinking");
+            thinking.put("type", "disabled");
+        }
         return root;
     }
 
     /* ── 供应商 ───────────────────────────────── */
 
-    private record Provider(String name, String baseUrl, String apiKey, String model, String visionModel) {}
+    private record Provider(String name, String baseUrl, String apiKey, String model,
+                            String visionModel, boolean disableThinking) {}
 
     /**
      * 供应商列表，按优先级排列：
@@ -338,10 +349,11 @@ public class AiClient {
     private List<Provider> getProviders() {
         List<Provider> providers = new ArrayList<>();
         if (!companyBase.isEmpty() && !companyKey.isEmpty()) {
-            providers.add(new Provider("company", companyBase, companyKey, companyModel, companyVisionModel));
+            providers.add(new Provider("company", companyBase, companyKey, companyModel,
+                    companyVisionModel, companyDisableThinking));
         }
         if (!ownBase.isEmpty() && !ownKey.isEmpty()) {
-            providers.add(new Provider("own", ownBase, ownKey, ownModel, ownVisionModel));
+            providers.add(new Provider("own", ownBase, ownKey, ownModel, ownVisionModel, false));
         }
         if (providers.isEmpty()) {
             throw new IllegalStateException("未配置任何 AI 服务：需要 AI_COMPANY_API_KEY 或 AI_API_KEY");
