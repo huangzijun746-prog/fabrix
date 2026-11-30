@@ -112,7 +112,7 @@
 
 ### 2.2 技术栈
 
-#### 后端 (`fabrix-spring`)
+#### 后端 (`spring`)
 
 | 分类 | 技术 | 说明 |
 |------|------|------|
@@ -126,7 +126,7 @@
 | 密码 | **BouncyCastle scrypt** | 加盐哈希，账号密码登录（与历史数据兼容） |
 | 日志 | **Spring Boot Logging** | 控制台结构化日志 |
 
-#### 前端 (`fabrix-react`)
+#### 前端 (`react`)
 
 | 分类 | 技术 | 说明 |
 |------|------|------|
@@ -143,7 +143,7 @@
 
 ```
 衣见倾心智能穿搭平台/
-├── fabrix-spring/                       # 后端服务（Spring Boot 3.2.5 / Java 17）
+├── spring/                       # 后端服务（Spring Boot 3.2.5 / Java 17）
 │   ├── src/main/java/com/yijianqinxin/
 │   │   ├── FabrixApplication.java       # 应用入口
 │   │   ├── controller/                  # 控制器层（HTTP 入口）
@@ -173,7 +173,7 @@
 │   ├── db/schema.sql                    # 全量建表脚本（28 表，空库直接执行）
 │   └── src/main/resources/application.yml
 │
-├── fabrix-react/                       # 前端应用
+├── react/                       # 前端应用
 │   ├── src/
 │   │   ├── App.tsx                     # 应用根组件
 │   │   ├── routes/                     # 路由配置 + 守卫
@@ -318,7 +318,7 @@
 
 ## 4. 数据模型
 
-系统以 **PostgreSQL** 为主库、**Redis** 为缓存，通过 Spring Data JPA 访问数据，Schema 由 `fabrix-spring/db/schema.sql` 管理。
+系统以 **PostgreSQL** 为主库、**Redis** 为缓存，通过 Spring Data JPA 访问数据，Schema 由 `spring/db/schema.sql` 管理。
 
 ### 核心实体关系
 
@@ -370,7 +370,7 @@ users ─────────┬────── feed_items ──┬─�
 
 ```bash
 # 1. 进入后端目录
-cd fabrix-spring
+cd spring
 
 # 2. 初始化数据库（全新环境执行一次即可）
 psql -U postgres -c "CREATE DATABASE fabrix"
@@ -398,7 +398,7 @@ java -jar target/fabrix-api-*.jar
 
 ```bash
 # 1. 进入前端目录
-cd fabrix-react
+cd react
 
 # 2. 安装依赖
 pnpm install
