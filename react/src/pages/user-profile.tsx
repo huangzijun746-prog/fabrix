@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Heart, Grid3X3, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, Flag, Heart, Grid3X3, UserCheck, UserPlus } from "lucide-react";
 import { getUserProfile, toggleFollowUser } from "@/api/feed";
 import { useFeedLikeStore } from "@/store/feed-like";
 import { useAuthStore } from "@/store/auth";
 import { formatCount } from "@/lib/format";
 import type { UserProfile, FeedItem } from "@/api/types";
+import ReportDialog from "@/components/report-dialog";
 
 function SkeletonProfile() {
   return (
@@ -74,6 +75,7 @@ export default function UserProfilePage() {
   const [posts, setPosts] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [following, setFollowing] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
 
   useEffect(() => {
@@ -159,9 +161,23 @@ export default function UserProfilePage() {
             >
               {following ? <><UserCheck size={13} /> 已关注</> : <><UserPlus size={13} /> 关注</>}
             </button>
+            <button
+              onClick={() => setReportOpen(true)}
+              className="flex items-center gap-1 px-3 py-2 rounded-full text-xs text-neutral-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+            >
+              <Flag size={13} /> 举报
+            </button>
           </div>
         )}
       </div>
+
+      <ReportDialog
+        open={reportOpen}
+        targetId={userId!}
+        targetName={profile.nickname ?? undefined}
+        targetType="user"
+        onClose={() => setReportOpen(false)}
+      />
 
       {/* Posts section */}
       <div className="px-6 lg:px-8">

@@ -26,6 +26,7 @@
 - [3. 核心功能模块](#3-核心功能模块)
   - [3.0 落地页](#30-落地页)
   - [3.1 账号与认证](#31-账号与认证)
+  - [3.1.1 管理后台](#311-管理后台)
   - [3.2 AI 智能衣橱](#32-ai-智能衣橱)
   - [3.3 AI 智能搭配](#33-ai-智能搭配)
   - [3.4 时尚社交 Feed](#34-时尚社交-feed)
@@ -152,6 +153,7 @@
 │   │   │   ├── FeedController.java      # 社区 Feed / 评论 / 日程 / 天气
 │   │   │   ├── AiController.java        # AI 润色（SSE 流式）/ 生图
 │   │   │   ├── UploadController.java    # 图片上传（OSS）
+│   │   │   ├── AdminController.java     # 后台管理（用户/内容/评论/举报/邀请码/日志/设置）
 │   │   │   └── SettingsController.java  # 系统设置
 │   │   ├── service/                     # 业务逻辑层
 │   │   │   ├── UsersService.java        # 用户 / 注册登录 / 社交
@@ -170,7 +172,7 @@
 │   │   ├── dto/                         # 请求/响应 DTO + Bean Validation
 │   │   ├── common/                      # 统一响应 / 全局异常
 │   │   └── config/                      # CORS / 认证配置 / 请求 ID
-│   ├── db/schema.sql                    # 全量建表脚本（28 表，空库直接执行）
+│   ├── db/schema.sql                    # 全量建表脚本（29 表，空库直接执行）
 │   └── src/main/resources/application.yml
 │
 ├── react/                       # 前端应用
@@ -187,14 +189,28 @@
 │   │   │   ├── wardrobe.tsx            # 我的衣橱
 │   │   │   ├── outfit.tsx              # AI 搭配
 │   │   │   ├── profile.tsx / user-profile.tsx / my-posts.tsx
+│   │   │   ├── redeem-admin-invite.tsx # 管理员邀请码兑换（C 端）
+│   │   │   ├── change-password.tsx     # 修改密码
 │   │   │   └── follows.tsx / wishlist.tsx
-│   │   ├── components/                 # 可复用组件
+│   │   ├── components/                 # 可复用组件（含 C 端举报弹窗 report-dialog）
 │   │   ├── sections/                   # 首屏与 Feed 的页面区块
 │   │   ├── store/                      # Zustand 状态（auth / cache / feed / feed-like）
 │   │   ├── hooks/                      # 自定义 Hooks
 │   │   ├── api/                        # 接口封装
 │   │   └── lib/                        # 工具库（HTTP 客户端等）
 │   └── public/
+│
+├── admin/                       # 管理后台（独立 React 应用，独立部署）
+│   ├── src/
+│   │   ├── main.tsx / App.tsx          # 独立入口：只挂后台路由
+│   │   ├── routes/                     # 登录页 + 后台页（守卫：本地会话必须是 admin）
+│   │   ├── layouts/admin-layout.tsx    # 侧栏导航（邀请码入口按超管身份显隐）
+│   │   ├── pages/                      # 登录 / 概览 / 用户 / 内容 / 评论 / 举报 / 日志 / 设置 / 邀请码
+│   │   ├── api/                        # admin / auth（后台专用 API 封装）
+│   │   ├── lib/http.ts                 # 独立 HTTP 客户端（401 刷新 → 回后台登录页）
+│   │   └── store/auth.ts               # 独立登录态（fabrix-admin-auth，与用户端互不影响）
+│   ├── .env.example                    # VITE_API_BASE
+│   └── package.json
 │
 └── README.md
 ```
@@ -221,13 +237,57 @@
 |------|------|
 | **虚拟验证码登录** | 前端生成 6 位随机码并展示 → 上报 `POST /users/otp/virtual`（服务端缓存到 Redis，不发送真实短信）→ 提交 `POST /users` 校验登录 |
 | **账号密码登录** | `POST /users/login/password`，密码使用 **scrypt** 加盐哈希校验 |
-| **注册** | `POST /users/register`，创建账号（account + passwordHash） |
+| **注册** | `POST /users/register`，创建账号（account + passwordHash），受注册开关控制 |
 
 > 说明：演示环境默认走虚拟验证码（不依赖真实短信）；如需接入真实短信网关，可在 `UsersService` 的验证码发送处扩展。
 
 - **双 Token**：Access Token（短期）+ Refresh Token（长期），前端 401 自动静默续签
 - **Token 载荷加密**：JWT payload 使用 AES 加密
 - **Redis 黑名单**：支持即时吊销已发放的 Token
+- **账号状态与注册开关**：登录 / 续签 / 鉴权均回查 `users.is_active`，冻结账号（`false`）立即失效；注册与手机号首次登录受 `system_settings.registration_enabled` 控制（缺省为开放）。管理员角色不受冻结限制，避免误封后无人能进后台。
+
+### 3.1.1 管理后台
+
+后台是**独立的 React 应用**（`admin/` 目录，默认 `http://127.0.0.1:5174`），单独构建、单独部署，与 C 端完全分离：
+
+| 模块 | 路由 | 能力 |
+|------|------|------|
+| 概览 | `/` | 用户数、帖子数、评论数、待处理举报数 |
+| 用户管理 | `/users` | 账号 / 昵称 / 手机号搜索，冻结 / 解冻，设为 / 降为管理员（不能操作自己）；超管可额外授予 / 撤销超级管理员 |
+| 内容审核 | `/posts` | 帖子列表（含已隐藏 / 已删除），下架、恢复展示、删除、查看评论 |
+| 评论管理 | `/comments` | 评论搜索、删除 / 恢复，删除后 C 端评论数同步回退 |
+| 举报处理 | `/reports` | 按状态筛选；通过时可直接下架 / 删除被举报内容，驳回只改状态 |
+| 邀请码管理 | `/invites` | **仅超级管理员可见**：生成一次性邀请码（1 / 7 / 30 天，明文只显示一次）、查看使用状态、作废未使用的 |
+| 操作日志 | `/logs` | 后台敏感操作的审计查询（按操作 / 操作人 / 目标 ID 搜索） |
+| 系统设置 | `/settings` | 注册开关、站点名称、站点简介；每次保存写审计 |
+
+权限模型（生产环境建议始终保留至少一个超级管理员）：
+
+```
+超级管理员 (is_super_admin=true) ── 签发邀请码 / 直接授予管理员 / 撤销超管 / 其余全部后台能力
+        │
+        ▼
+管理员 (role=admin) ── 用户冻结、内容审核、评论、举报处理；不能授予管理员，不能管理邀请码
+        │
+        ▼
+普通用户 ── 拿到邀请码后到「我的 → 我有管理员邀请码」兑换，即成为管理员
+```
+
+权限与审计：
+
+- **角色校验**：`@RequireRole("admin")` 注解，可标注在类或方法上；校验时**以数据库 `users.role` 为准**，改角色立即生效，不依赖 token 里的旧值。`@RequireRole(superAdmin = true)` 额外要求 `users.is_super_admin`
+- **邀请码**：`admin_invites` 表只存 SHA-256 摘要，一次性使用，带过期时间，可作废；兑换走条件更新，并发下只有一个请求能成功
+- **冻结即时生效**：冻结时递增 Redis 中的 refresh 版本号，旧 refresh token 立即无法续签
+- **操作审计**：冻结 / 改角色 / 授予或撤销超管 / 签发或作废邀请码 / 兑换邀请码 / 内容处置 / 举报处理都会写 `admin_logs`（动作、对象、前后值、IP、UA）
+- **初始化管理员**：见 `spring/db/admin-init.sql`。首次部署先注册账号，再执行 `UPDATE users SET role='admin'::user_role, is_super_admin=true`；之后新增管理员一律走邀请码，无需再手改数据库
+- **内容处置**均为软删（`hidden` / `is_deleted`），可在后台列表里恢复，不做物理删除。C 端下架后详情接口立即返回 404。
+
+> 说明：`@RequireRole` 隐含登录要求，无需再叠加 `@AuthRequired`；角色变更无需重新登录，后台以 `/api/v1/admin/me` 的返回为准。
+
+**前后台分离**：后台是独立应用（`admin/`），会话存在独立的 `fabrix-admin-auth` 键中，与用户端 `fabrix-auth` 互不影响——同一账号可以同时在两端登录，两端各自退出也不影响对方。用户端「我的」页的管理后台入口通过 `VITE_ADMIN_URL` 打开后台（新窗口），不携带前台会话。
+
+用户端举报入口：帖子详情、用户主页都有「举报」按钮（`src/components/report-dialog.tsx`），提交到 `POST /api/v1/users/{targetId}/report`（`targetType` = `feed` / `comment` / `user`），写入 `reports` 表由后台「举报处理」跟进。
+
 
 ### 3.2 AI 智能衣橱
 
@@ -374,7 +434,8 @@ cd spring
 
 # 2. 初始化数据库（全新环境执行一次即可）
 psql -U postgres -c "CREATE DATABASE fabrix"
-psql -U postgres -d fabrix -f db/schema.sql   # 建全部表（28 张，含枚举/外键/索引）
+psql -U postgres -d fabrix -f db/schema.sql   # 建全部表（29 张，含枚举/外键/索引）
+psql -U postgres -d fabrix -f db/admin-init.sql # 初始化注册开关；注册超级管理员后按注释提升（已有库升级用 admin-invite.sql）
 
 # 3. 配置环境变量
 cp .env.example .env
@@ -396,21 +457,27 @@ java -jar target/fabrix-api-*.jar
 
 ### 5.3 前端部署
 
+用户端和后台是两个独立应用，分目录、分端口、分别构建部署。
+
+**用户端（react/）**
+
 ```bash
-# 1. 进入前端目录
 cd react
-
-# 2. 安装依赖
+cp .env.example .env        # VITE_API_BASE；VITE_ADMIN_URL 指向后台地址
 pnpm install
-
-# 3. 配置接口地址（.env）
-# VITE_API_BASE=http://127.0.0.1:3100/api
-
-# 4. 启动开发服务器
-pnpm dev
+pnpm dev                    # http://localhost:5173
 ```
 
-前端默认运行在 `http://localhost:5173`。
+**管理后台（admin/）**
+
+```bash
+cd admin
+cp .env.example .env        # VITE_API_BASE
+pnpm install
+pnpm dev                    # http://localhost:5174
+```
+
+两者构建方式相同：`pnpm build` 输出各自的 `dist/`，可以部署到不同域名 / 端口（建议后台只允许内网或 VPN 访问）。后台首次登录用超级管理员账号；管理员账号的创建见 [3.1.1 管理后台](#311-管理后台)。
 
 ### 5.4 环境变量说明
 
@@ -477,6 +544,9 @@ pnpm dev
 - **Redis 黑名单**：登出即把 Token 的 jti 写入黑名单（剩余有效期），即时吊销
 - **密码哈希**：scrypt + 随机盐，`MessageDigest.isEqual` 恒定时间比较
 - **参数校验**：所有请求 DTO 均带 Bean Validation 注解，非法参数统一 422 拒绝
+- **账号状态校验**：鉴权 / 续签 / 登录均回查 `users.is_active`，冻结账号即时失效（管理员豁免）
+- **角色鉴权**：`@RequireRole` 以数据库角色为准，`/api/v1/admin/**` 仅管理员可访问
+- **操作审计**：后台的冻结、改角色、内容处置、举报处理都写入 `admin_logs`（前后值 / IP / UA）
 - **虚拟验证码**：前端生成、服务端 Redis 缓存校验，避免演示环境依赖真实短信
 
 ### 7.2 性能优化
@@ -514,10 +584,10 @@ pnpm dev
 为保证聚焦与可维护性，以下模块**不在本版本范围内**（如需可后续扩展）：
 
 - 电商商城（商品浏览 / 购物车 / 下单 / 支付 / 订单）
-- 管理后台（Admin）与工作室后台（Studio B 端）
+- 管理后台（Admin）与工作室后台（Studio B 端）——**管理后台已上线并独立部署**（用户 / 内容 / 评论 / 举报 / 邀请码 / 操作日志 / 系统设置），工作室 B 端待实现
 - 定制订单（Custom Order）与风格报告
 - 私信 / 实时通知 UI / WebSocket 推送
-- 举报、公告、操作日志后台
+- 举报、公告、操作日志后台——**举报处理与操作日志已上线**（含用户端提交入口与操作审计）；公告管理待实现
 - 秒杀/闪购
 
 ---

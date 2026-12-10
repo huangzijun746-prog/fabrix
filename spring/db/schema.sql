@@ -261,6 +261,18 @@ CREATE TABLE products (
   created_at timestamp without time zone DEFAULT now()
 );
 
+-- admin_invites（管理员邀请码，仅超级管理员可签发；库里只存哈希）
+CREATE TABLE admin_invites (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code_hash character varying(64) NOT NULL UNIQUE,
+  created_by uuid NOT NULL,
+  expires_at timestamp without time zone,
+  used_by uuid,
+  used_at timestamp without time zone,
+  revoked_at timestamp without time zone,
+  created_at timestamp without time zone DEFAULT now() NOT NULL
+);
+
 -- reports
 CREATE TABLE reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -368,6 +380,7 @@ CREATE TABLE users (
   updated_at timestamp without time zone DEFAULT now(),
   account character varying(50),
   password_hash character varying(255),
+  is_super_admin boolean DEFAULT false NOT NULL,
   CONSTRAINT users_phone_unique UNIQUE (phone)
 );
 
@@ -391,6 +404,8 @@ CREATE TABLE wardrobe_items (
 
 -- ── 外键（统一放最后，避免建表顺序依赖）──
 ALTER TABLE admin_logs ADD CONSTRAINT admin_logs_admin_id_users_id_fk FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE admin_invites ADD CONSTRAINT admin_invites_created_by_users_id_fk FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE admin_invites ADD CONSTRAINT admin_invites_used_by_users_id_fk FOREIGN KEY (used_by) REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE conversations ADD CONSTRAINT conversations_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 ALTER TABLE custom_orders ADD CONSTRAINT custom_orders_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users(id);
 ALTER TABLE custom_orders ADD CONSTRAINT custom_orders_product_id_products_id_fk FOREIGN KEY (product_id) REFERENCES products(id);
@@ -429,6 +444,7 @@ ALTER TABLE user_follows ADD CONSTRAINT user_follows_following_id_users_id_fk FO
 ALTER TABLE wardrobe_items ADD CONSTRAINT wardrobe_items_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
 -- ── 索引 ──
+CREATE INDEX idx_admin_invites_created_at ON public.admin_invites USING btree (created_at DESC);
 CREATE INDEX idx_announcements_is_active_sort_order ON public.announcements USING btree (is_active, sort_order);
 CREATE INDEX idx_announcements_expires_at ON public.announcements USING btree (expires_at);
 CREATE UNIQUE INDEX conversations_user_target_idx ON public.conversations USING btree (user_id, target_id, target_type);

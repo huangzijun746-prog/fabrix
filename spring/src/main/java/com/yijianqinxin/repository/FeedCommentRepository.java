@@ -30,6 +30,22 @@ public interface FeedCommentRepository extends JpaRepository<FeedComment, UUID> 
     @Query("select c.parentId, count(c) from FeedComment c where c.parentId in :ids group by c.parentId")
     List<Object[]> countSubRepliesByParentIds(@Param("ids") List<UUID> ids);
 
+    /** 后台：某帖子的全部评论（含已删除），用于审核 */
+    @Query("select c from FeedComment c where c.feedItemId = :itemId order by c.createdAt desc")
+    List<FeedComment> adminFindByFeedItemId(@Param("itemId") UUID itemId, Pageable pageable);
+
+    /** 后台评论列表：内容模糊搜索；分页在 SQL 内显式 offset/fetch */
+    @Query(value = "select * from feed_comments c where (cast(:kw as text) = '' "
+            + "or lower(c.content) like lower('%' || cast(:kw as text) || '%')) "
+            + "order by c.created_at desc limit :size offset :offset", nativeQuery = true)
+    List<FeedComment> adminList(@Param("kw") String keyword,
+                                @Param("size") int size,
+                                @Param("offset") int offset);
+
+    @Query(value = "select count(*) from feed_comments c where (cast(:kw as text) = '' "
+            + "or lower(c.content) like lower('%' || cast(:kw as text) || '%'))", nativeQuery = true)
+    long adminCount(@Param("kw") String keyword);
+
     /** 评论点赞原子自增 / 回退 */
     @Modifying
     @Query("update FeedComment c set c.likes = c.likes + 1 where c.id = :id")

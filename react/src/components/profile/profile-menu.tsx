@@ -1,10 +1,13 @@
 import { useNavigate } from 'react-router-dom';
 import {
-  Bookmark, LogOut, ChevronRight, FileImage, Sparkles,
+  Bookmark, LogOut, ChevronRight, FileImage, Sparkles, KeyRound, Lock, ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth';
 import { logout } from '@/api/auth';
 import type { UserStats } from '@/api/user';
+
+/** 独立部署的管理后台地址（构建时可通过 VITE_ADMIN_URL 覆盖） */
+const ADMIN_URL = import.meta.env.VITE_ADMIN_URL || 'http://127.0.0.1:5174';
 
 interface Props {
   stats: UserStats | null;
@@ -14,6 +17,7 @@ interface Props {
 export default function ProfileMenu({ stats, collectCount = 0 }: Props) {
   const navigate = useNavigate();
   const clearAuth = useAuthStore((s) => s.clearAuth);
+  const role = useAuthStore((s) => s.user?.role);
 
   const handleLogout = async () => {
     await logout(); // 通知服务端使 token 失效
@@ -30,6 +34,36 @@ export default function ProfileMenu({ stats, collectCount = 0 }: Props) {
         { icon: Bookmark, label: '我的收藏', desc: `${collectCount} 篇内容`, onClick: () => navigate('/wishlist') },
       ],
     },
+    // 仅管理员可见；真正的权限由后端 @RequireRole 校验
+    ...(role === 'admin'
+      ? [
+          {
+            title: '系统',
+            items: [
+              {
+                icon: ShieldCheck,
+                label: '管理后台',
+                desc: '独立后台系统',
+                // 后台是独立应用，用新窗口打开，前台会话不受影响
+                onClick: () => window.open(ADMIN_URL, '_blank', 'noopener,noreferrer'),
+              },
+            ],
+          },
+        ]
+      : [
+          {
+            title: '系统',
+            items: [
+              { icon: KeyRound, label: '我有管理员邀请码', desc: '升级为管理员', onClick: () => navigate('/redeem-admin-invite') },
+            ],
+          },
+        ]),
+    {
+      title: '账号',
+      items: [
+        { icon: Lock, label: '修改密码', onClick: () => navigate('/change-password') },
+      ],
+    } as const,
     {
       title: '',
       items: [

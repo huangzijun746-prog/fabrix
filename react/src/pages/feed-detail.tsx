@@ -1,12 +1,14 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useEffect, useState, useCallback } from "react";
-import { ArrowLeft, Heart, MessageCircle, Bookmark, Share2, Sparkles, Eye, Check } from "lucide-react";
+import { ArrowLeft, Heart, MessageCircle, Bookmark, Share2, Sparkles, Eye, Check, Flag } from "lucide-react";
 import { useFeedDetail } from "@/hooks/use-feed-detail";
 import { recordFeedView } from "@/api/feed";
 import { timeAgo, formatCount } from "@/lib/format";
 import ImageCarousel from "@/components/feed/image-carousel";
 import CommentSection from "@/components/feed/comment-section";
 import RelatedFeed from "@/components/feed/related-feed";
+import ReportDialog from "@/components/report-dialog";
+import { useAuthStore } from "@/store/auth";
 
 /* ── Skeleton ── */
 function SkeletonDetail() {
@@ -56,6 +58,8 @@ export default function FeedDetailPage() {
   const { detail, liked, likes, collected, collects, followed, comments, commentTotal, related, loading, error, toggleLike, toggleCollect, toggleFollow, handleCommentAdded } = useFeedDetail(id);
 
   const [showCopied, setShowCopied] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const userId = useAuthStore((s) => s.user?.id);
 
   useEffect(() => {
     if (id) {
@@ -212,6 +216,15 @@ export default function FeedDetailPage() {
                 {showCopied ? <Check size={16} className="stroke-green-500" /> : <Share2 size={16} className="stroke-neutral-400" />}
                 <span className={`text-xs ${showCopied ? "text-green-500" : "text-neutral-400"}`}>{showCopied ? "已复制" : "分享"}</span>
               </button>
+              {detail.author.id !== userId && (
+                <button
+                  onClick={() => setReportOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-full hover:bg-red-50 transition-colors"
+                >
+                  <Flag size={15} className="stroke-neutral-400" />
+                  <span className="text-xs text-neutral-400">举报</span>
+                </button>
+              )}
             </div>
 
             {/* Comment section (desktop) */}
@@ -282,8 +295,26 @@ export default function FeedDetailPage() {
             {showCopied ? <Check size={18} className="stroke-green-500" /> : <Share2 size={18} className="stroke-neutral-400" />}
             <span className={`text-[10px] mt-0.5 ${showCopied ? "text-green-500" : "text-neutral-400"}`}>{showCopied ? "已复制" : "分享"}</span>
           </button>
+
+          {detail.author.id !== userId && (
+            <button
+              onClick={() => setReportOpen(true)}
+              className="shrink-0 flex flex-col items-center justify-center w-12 py-1"
+            >
+              <Flag size={18} className="stroke-neutral-400" />
+              <span className="text-[10px] mt-0.5 text-neutral-400">举报</span>
+            </button>
+          )}
         </div>
       </div>
+
+      <ReportDialog
+        open={reportOpen}
+        targetId={detail.id}
+        targetName={detail.title}
+        targetType="feed"
+        onClose={() => setReportOpen(false)}
+      />
     </div>
   );
 }

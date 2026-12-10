@@ -23,6 +23,8 @@ const UserProfilePage = lazy(() => import("@/pages/user-profile"));
 const FollowsPage = lazy(() => import("@/pages/follows"));
 const WishlistPage = lazy(() => import("@/pages/wishlist"));
 const MyPostsPage = lazy(() => import("@/pages/my-posts"));
+const RedeemAdminInvitePage = lazy(() => import("@/pages/redeem-admin-invite"));
+const ChangePasswordPage = lazy(() => import("@/pages/change-password"));
 
 // Simple full-screen spinner shown during lazy load
 function PageLoader() {
@@ -60,6 +62,9 @@ export default function AppRoutes() {
             <Route path="/wishlist" element={<WishlistPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/my-posts" element={<MyPostsPage />} />
+            {/* 管理后台已拆为独立应用（admin/），这里只保留邀请码兑换与改密码 */}
+            <Route path="/redeem-admin-invite" element={<RedeemAdminInvitePage />} />
+            <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
         </Route>
 

@@ -37,6 +37,20 @@ public interface FeedItemRepository extends JpaRepository<FeedItem, UUID> {
 
     long countByAuthorIdOrAuthorId(UUID a, UUID b);
 
+    /* ── 后台 ───────────────────────────────── */
+
+    /** 后台内容列表：含已删除/已隐藏，标题模糊搜索；分页在 SQL 内显式 offset/fetch */
+    @Query(value = "select * from feed_items f where (cast(:kw as text) = '' "
+            + "or lower(f.title) like lower('%' || cast(:kw as text) || '%')) "
+            + "order by f.published_at desc limit :size offset :offset", nativeQuery = true)
+    List<FeedItem> adminList(@Param("kw") String keyword,
+                             @Param("size") int size,
+                             @Param("offset") int offset);
+
+    @Query(value = "select count(*) from feed_items f where (cast(:kw as text) = '' "
+            + "or lower(f.title) like lower('%' || cast(:kw as text) || '%'))", nativeQuery = true)
+    long adminCount(@Param("kw") String keyword);
+
     /** 点赞计数原子自增 / 回退 */
     @Modifying
     @Query("update FeedItem f set f.likes = f.likes + 1 where f.id = :id")
@@ -57,6 +71,10 @@ public interface FeedItemRepository extends JpaRepository<FeedItem, UUID> {
     @Modifying
     @Query("update FeedItem f set f.comments = f.comments + 1 where f.id = :id")
     void incrementComments(@Param("id") UUID id);
+
+    @Modifying
+    @Query("update FeedItem f set f.comments = case when f.comments > 0 then f.comments - 1 else 0 end where f.id = :id")
+    void decrementComments(@Param("id") UUID id);
 
     /** 浏览量回写（fire-and-forget） */
     @Modifying

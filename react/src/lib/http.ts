@@ -56,9 +56,10 @@ export function registerRoleUpdater(fn: UpdateRoleFn) {
   _updateUserRole = fn;
 }
 
-function handleApiError(err: ApiError, silent: boolean) {
-  // 401 不在这里处理，由 http() 函数内的 token 刷新流程统一处理
-  if (err.status === 401) return;
+function handleApiError(err: ApiError, silent: boolean, skipAuth = false) {
+  // 401 的 token 刷新流程只对携带 token 的请求生效（http() 里已处理）；
+  // skipAuth 的请求（登录 / 注册等）拿到 401 是业务错误（如密码错误），必须提示
+  if (err.status === 401 && !skipAuth) return;
   if (!silent) {
     _toast?.(err.message || "请求失败，请稍后重试", "error");
   }
@@ -179,7 +180,7 @@ export async function http<T>(
       message = err.message ?? message;
     } catch { /* ignore */ }
     const apiErr = new ApiError(res.status, code, message);
-    handleApiError(apiErr, silent);
+    handleApiError(apiErr, silent, skipAuth);
     throw apiErr;
   }
 

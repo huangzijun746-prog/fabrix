@@ -173,6 +173,9 @@ public class TokenManager {
             if (user == null) return null;
 
             String role = user.getRole() != null ? user.getRole() : "user";
+            // 账号被冻结时不再续签，前端收到 401 后清理登录态（管理员豁免）
+            if (!"admin".equals(role) && Boolean.FALSE.equals(user.getIsActive())) return null;
+
             TokenPair pair = generateToken(request, userId, role, 1800, 3600 * 24);
             return new RefreshResult(pair, user.getId().toString(), role);
         } catch (Exception e) {

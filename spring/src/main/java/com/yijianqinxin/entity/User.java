@@ -47,6 +47,10 @@ public class User {
     @Column(name = "is_active")
     private Boolean isActive;
 
+    /** 超级管理员：可管理邀请码与其他管理员。由数据库列 is_super_admin 驱动 */
+    @Column(name = "is_super_admin", nullable = false)
+    private Boolean isSuperAdmin = false;
+
     private Double height;
     private Double weight;
     private Double bust;
@@ -81,6 +85,8 @@ public class User {
     public void setLastAdcode(String lastAdcode) { this.lastAdcode = lastAdcode; }
     public Boolean getIsActive() { return isActive; }
     public void setIsActive(Boolean isActive) { this.isActive = isActive; }
+    public Boolean getIsSuperAdmin() { return isSuperAdmin; }
+    public void setIsSuperAdmin(Boolean isSuperAdmin) { this.isSuperAdmin = isSuperAdmin; }
     public Double getHeight() { return height; }
     public void setHeight(Double height) { this.height = height; }
     public Double getWeight() { return weight; }

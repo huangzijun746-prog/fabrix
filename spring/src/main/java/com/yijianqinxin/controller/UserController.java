@@ -26,10 +26,16 @@ public class UserController {
 
     private final UsersService usersService;
     private final TokenManager tokenManager;
+    private final com.yijianqinxin.service.ReportService reportService;
+    private final com.yijianqinxin.service.AdminInviteService inviteService;
 
-    public UserController(UsersService usersService, TokenManager tokenManager) {
+    public UserController(UsersService usersService, TokenManager tokenManager,
+                          com.yijianqinxin.service.ReportService reportService,
+                          com.yijianqinxin.service.AdminInviteService inviteService) {
         this.usersService = usersService;
         this.tokenManager = tokenManager;
+        this.reportService = reportService;
+        this.inviteService = inviteService;
     }
 
     private String uid(HttpServletRequest request) {
@@ -119,6 +125,15 @@ public class UserController {
         return ApiResponse.ok(null, "退出成功");
     }
 
+    /** 修改密码（需登录）；旧 refresh token 会立即失效，其他设备需重新登录 */
+    @PostMapping("/me/password")
+    @AuthRequired
+    public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest body,
+                                            HttpServletRequest request) {
+        usersService.changePassword(uid(request), body.oldPassword(), body.newPassword());
+        return ApiResponse.ok(null, "密码已更新");
+    }
+
     /* ── 社交（对齐 Node user.controller.ts 后半段） ── */
 
     @GetMapping("/me/stats")
@@ -152,6 +167,35 @@ public class UserController {
         Map<String, Object> data = usersService.toggleFollow(
                 UUID.fromString(uid(request)), UUID.fromString(id));
         return ApiResponse.ok(data, Boolean.TRUE.equals(data.get("followed")) ? "关注成功" : "取消关注");
+    }
+
+    /* ── 管理员邀请码兑换 ───────────────────────── */
+
+    /** 凭邀请码成为管理员（须已登录） */
+    @PostMapping("/me/redeem-admin-invite")
+    @AuthRequired
+    public ApiResponse<Map<String, Object>> redeemAdminInvite(
+            HttpServletRequest request,
+            @Valid @RequestBody com.yijianqinxin.dto.AdminDtos.RedeemInviteRequest body) {
+        Map<String, Object> data = inviteService.redeem(uid(request), body.code(), request);
+        return ApiResponse.ok(data, "已升级为管理员");
+    }
+
+    /* ── 举报 ───────────────────────────────────── */
+
+    /** 举报帖子 / 评论 / 用户，写入 reports 表供后台处理 */
+    @PostMapping("/{id}/report")
+    @AuthRequired
+    public ApiResponse<Map<String, Object>> submitReport(
+            HttpServletRequest request,
+            @PathVariable String id,
+            @Valid @RequestBody com.yijianqinxin.dto.AdminDtos.ReportRequest body) {
+        // `id` 与请求体里的 targetId 需一致，避免前端传错对象
+        com.yijianqinxin.dto.AdminDtos.ReportRequest merged =
+                new com.yijianqinxin.dto.AdminDtos.ReportRequest(
+                        body.targetType(), id, body.reason(), body.description());
+        Map<String, Object> data = reportService.submit(UUID.fromString(uid(request)), merged);
+        return ApiResponse.ok(data, "举报已提交");
     }
 
     private void updateUserIpAsync(String uid, HttpServletRequest request) {

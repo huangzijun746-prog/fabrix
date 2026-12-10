@@ -34,6 +34,11 @@ public class UserDtos {    public record VirtualCodeRequest(
             @NotBlank @Size(max = 50) String account,
             @NotBlank @Size(max = 64) String password) {}
 
+    /** 修改密码：仅支持已设置过密码的账号 */
+    public record ChangePasswordRequest(
+            @NotBlank @Size(max = 64, message = "原密码过长") String oldPassword,
+            @NotBlank @Size(min = 6, max = 64, message = "新密码长度须为 6-64") String newPassword) {}
+
     public record UpdateUserRequest(
             @Size(min = 1, max = 50) String nickname,
             @org.hibernate.validator.constraints.URL String avatar,

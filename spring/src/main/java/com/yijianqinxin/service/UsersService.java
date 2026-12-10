@@ -41,12 +41,13 @@ public class UsersService {
     private final FeedItemRepository feedRepo;
     private final FeedLikeRepository likeRepo;
     private final NotificationService notification;
+    private final SettingsService settingsService;
 
     public UsersService(UserRepository userRepository, StringRedisTemplate redis,
                         PasswordService passwordService, UserFollowRepository followRepo,
                         StudioRepository studioRepo, WardrobeItemRepository wardrobeRepo,
                         FeedItemRepository feedRepo, FeedLikeRepository likeRepo,
-                        NotificationService notification) {
+                        NotificationService notification, SettingsService settingsService) {
         this.userRepository = userRepository;
         this.redis = redis;
         this.passwordService = passwordService;
@@ -56,6 +57,7 @@ public class UsersService {
         this.feedRepo = feedRepo;
         this.likeRepo = likeRepo;
         this.notification = notification;
+        this.settingsService = settingsService;
     }
 
     /* ── 验证码 ─────────────────────────────────── */
@@ -93,8 +95,11 @@ public class UsersService {
     public LoginResult loginByPhone(String phone) {
         User existing = userRepository.findByPhone(phone).orElse(null);
         if (existing != null) {
+            assertLoginAllowed(existing);
             return new LoginResult(existing.getId().toString(), false, role(existing));
         }
+        // 手机号首次登录等同于注册，同样受「开放注册」开关约束
+        assertRegistrationAllowed();
         User user = new User();
         user.setPhone(phone);
         user.setNickname("用户" + phone.substring(phone.length() - 4));
@@ -104,6 +109,7 @@ public class UsersService {
 
     @Transactional
     public LoginResult registerByPassword(String account, String password, String nickname) {
+        assertRegistrationAllowed();
         if (userRepository.findByAccount(account).isPresent()) {
             throw new BusinessException("该账号已被注册", 409);
         }
@@ -120,7 +126,50 @@ public class UsersService {
         if (user == null || !passwordService.verify(password, user.getPasswordHash())) {
             throw new BusinessException("账号或密码错误", 401);
         }
+        assertLoginAllowed(user);
         return new LoginResult(user.getId().toString(), false, role(user));
+    }
+
+    /** 修改密码：校验原密码 → 重新加盐哈希 → 递增 refresh 版本使其他会话失效。
+     *  只对已设置密码的账号开放；手机号验证码账号需要先通过「邀请/注册」路径绑定密码。 */
+    @Transactional
+    public void changePassword(String uid, String oldPassword, String newPassword) {
+        User user = findOrThrow(uid);
+        if (user.getPasswordHash() == null || user.getPasswordHash().isEmpty()) {
+            throw new BusinessException("该账号尚未设置密码，暂不支持在此修改", 400);
+        }
+        if (!passwordService.verify(oldPassword, user.getPasswordHash())) {
+            throw new BusinessException("原密码不正确", 400);
+        }
+        if (passwordService.verify(newPassword, user.getPasswordHash())) {
+            throw new BusinessException("新密码不能与原密码相同", 400);
+        }
+        user.setPasswordHash(passwordService.hash(newPassword));
+        user.setUpdatedAt(java.time.OffsetDateTime.now());
+        userRepository.save(user);
+        // 密码变更后旧 refresh token 立即失效，避免被盗用的旧会话继续续签
+        try {
+            String key = "user:refresh_version:" + user.getId();
+            redis.opsForValue().increment(key);
+            redis.expire(key, Duration.ofDays(365));
+        } catch (Exception ignored) {
+            // Redis 不可用时仅影响强制下线，不影响密码本身
+        }
+    }
+
+    /** 封禁校验：管理员账号豁免，避免误封后无人能进后台 */
+    private void assertLoginAllowed(User user) {
+        String userRole = role(user);
+        if (!"admin".equals(userRole) && Boolean.FALSE.equals(user.getIsActive())) {
+            throw new BusinessException("账号已被冻结，请联系管理员", 403);
+        }
+    }
+
+    /** 注册开关：system_settings.registration_enabled，缺省视为开放 */
+    private void assertRegistrationAllowed() {
+        if (!settingsService.isRegistrationEnabled()) {
+            throw new BusinessException("当前暂未开放注册", 403);
+        }
     }
 
     public void updateIp(String uid, String ip) {
