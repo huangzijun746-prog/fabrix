@@ -24,10 +24,17 @@ public class AdminDtos {
     /** 强制设置帖子状态（hidden / isDeleted），null 表示该项不变 */
     public record UpdateFeedItemRequest(Boolean hidden, Boolean deleted) {}
 
-    /** 用户端举报 */
+    /**
+     * 用户端举报。
+     *
+     * targetId 由路径参数 `POST /v1/users/{id}/report` 决定，请求体里不需要再传；
+     * 但 @RequestBody + @Valid 会在控制器覆盖前先校验，若要求 targetId 非空，
+     * 前端（体里本来就没有 targetId）会直接 422。因此这里 targetId 允许为空，
+     * 仅作为兼容字段保留，服务端始终以路径参数为准。
+     */
     public record ReportRequest(
             @NotBlank(message = "targetType 不能为空") String targetType,
-            @NotBlank(message = "targetId 不能为空") String targetId,
+            String targetId,
             @NotBlank(message = "reason 不能为空") @Size(max = 100, message = "举报原因最多 100 字") String reason,
             @Size(max = 1000, message = "补充说明最多 1000 字") String description) {}
 

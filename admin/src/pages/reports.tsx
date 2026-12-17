@@ -5,6 +5,7 @@ import { AdminReport, handleAdminReport, listAdminReports } from "@/api/admin";
 import { toast } from "@/components/toast";
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   errorToast,
   Loading,
@@ -36,6 +37,8 @@ export default function AdminReportsPage() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** 待确认的处置（通过 + 下架/删除），用站点统一确认框替换浏览器原生 confirm */
+  const [pending, setPending] = useState<{ r: AdminReport; action: Action } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,17 +66,16 @@ export default function AdminReportsPage() {
     approved: boolean,
     action: Action = "none",
   ) => {
-    // 通过且需要处置时，给出一次确认（内容处置不可直接回滚，只能后台再恢复）
+    // 通过且需要处置时，先弹统一确认框（内容处置只能后台再恢复）
     if (approved && action !== "none") {
-      const label = action === "hide" ? "下架" : "删除";
+      setPending({ r, action });
 
-      if (
-        !window.confirm(
-          `确认${label}被举报的${TARGET_LABEL[r.targetType] ?? "对象"}？`,
-        )
-      )
-        return;
+      return;
     }
+    await perform(r, approved, action);
+  };
+
+  const perform = async (r: AdminReport, approved: boolean, action: Action) => {
     setBusyId(r.id);
     try {
       const updated = await handleAdminReport(r.id, {
@@ -223,6 +225,28 @@ export default function AdminReportsPage() {
           </>
         )}
       </Card>
+
+      <ConfirmDialog
+        confirmText="确定"
+        danger
+        desc={`通过后将对被举报${pending ? TARGET_LABEL[pending.r.targetType] ?? "对象" : "内容"}执行${
+          pending?.action === "delete" ? "删除" : "下架"
+        }；下架可后台恢复，删除为软删。`}
+        open={pending !== null}
+        title={
+          pending
+            ? `确认${pending.action === "delete" ? "删除" : "下架"}该${TARGET_LABEL[pending.r.targetType] ?? "内容"}？`
+            : ""
+        }
+        onCancel={() => setPending(null)}
+        onConfirm={async () => {
+          if (!pending) return;
+          const p = pending;
+
+          setPending(null);
+          await perform(p.r, true, p.action);
+        }}
+      />
     </div>
   );
 }

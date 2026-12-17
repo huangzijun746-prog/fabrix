@@ -437,19 +437,22 @@ public class FeedService {
             String cached = redis.opsForValue().get(ipCacheKey);
             if (cached != null) return cached;
 
-            String url = "https://restapi.amap.com/v5/ip/location?key=" + key + "&ip=" + ip + "&type=4";
+            // 用 v3/ip（老版 IP 定位，随 Web 服务默认开通）；
+            // v5/ip/location 需要单独付费开通，多数 key 无权限（报 INSUFFICIENT_PRIVILEGES）
+            String url = "https://restapi.amap.com/v3/ip?key=" + key + "&ip=" + ip;
             HttpResponse<String> res = http.send(
                     HttpRequest.newBuilder().uri(URI.create(url)).timeout(Duration.ofSeconds(10)).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             JsonNode json = mapper.readTree(res.body());
-            String adcode = json.path("adcode").asText(null);
-            if ("1".equals(json.path("status").asText()) && adcode != null) {
-                try {
-                    redis.opsForValue().set(ipCacheKey, adcode, Duration.ofHours(24));
-                } catch (Exception ignored) {
-                }
-                return adcode;
+            if (!"1".equals(json.path("status").asText())) return null;
+            String adcode = json.path("adcode").asText("");
+            // v3/ip 在无法定位时返回空数组 []，asText 会得到 "[]"，需排除
+            if (adcode.isBlank() || "[]".equals(adcode)) return null;
+            try {
+                redis.opsForValue().set(ipCacheKey, adcode, Duration.ofHours(24));
+            } catch (Exception ignored) {
             }
+            return adcode;
         } catch (Exception ignored) {
         }
         return null;

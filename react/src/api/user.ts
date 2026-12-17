@@ -42,7 +42,7 @@ export async function getMyFollowers(): Promise<FollowUser[]> {
 }
 
 export async function uploadAvatar(file: File): Promise<string> {
-  const API_BASE = import.meta.env.VITE_API_BASE ?? '/api/v1';
+  const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
   const form = new FormData();
   form.append('file', file);
 

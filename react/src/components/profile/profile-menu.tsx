@@ -7,7 +7,7 @@ import { logout } from '@/api/auth';
 import type { UserStats } from '@/api/user';
 
 /** 独立部署的管理后台地址（构建时可通过 VITE_ADMIN_URL 覆盖） */
-const ADMIN_URL = import.meta.env.VITE_ADMIN_URL || 'http://127.0.0.1:5174';
+const ADMIN_URL = import.meta.env.VITE_ADMIN_URL || 'http://47.122.122.3:8080';
 
 interface Props {
   stats: UserStats | null;
