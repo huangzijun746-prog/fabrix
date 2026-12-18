@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 
 /**
  * 登录 / 注册页的背景氛围层。
@@ -126,12 +127,12 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
       {/* 品牌标：跟随文档流，矮视口下不会压到表单 */}
       <header className="relative z-10 px-6 pt-6 lg:px-12 lg:pt-8">
-        <a
+        <Link
           className="inline-block text-neutral-900 no-underline tracking-tight"
-          href="/"
+          to="/"
         >
           <span className="text-lg font-semibold">衣见倾心</span>
-        </a>
+        </Link>
       </header>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-6 py-8 lg:py-12">

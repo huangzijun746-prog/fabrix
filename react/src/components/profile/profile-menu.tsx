@@ -1,8 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import {
-  Bookmark, LogOut, ChevronRight, FileImage, Sparkles, KeyRound, Lock, ShieldCheck,
+  Bookmark, LogOut, ChevronRight, FileImage, Sparkles, KeyRound, Lock, ShieldCheck, Bell,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth';
+import { useNotificationStore } from '@/store/notification';
 import { logout } from '@/api/auth';
 import type { UserStats } from '@/api/user';
 
@@ -18,9 +19,12 @@ export default function ProfileMenu({ stats, collectCount = 0 }: Props) {
   const navigate = useNavigate();
   const clearAuth = useAuthStore((s) => s.clearAuth);
   const role = useAuthStore((s) => s.user?.role);
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const clearUnread = useNotificationStore((s) => s.clearUnread);
 
   const handleLogout = async () => {
     await logout(); // 通知服务端使 token 失效
+    clearUnread();
     clearAuth();    // 清除 auth localStorage + store
     navigate('/');
   };
@@ -29,6 +33,13 @@ export default function ProfileMenu({ stats, collectCount = 0 }: Props) {
     {
       title: '我的服务',
       items: [
+        {
+          icon: Bell,
+          label: '消息通知',
+          desc: unreadCount > 0 ? `${unreadCount} 条未读` : '互动与动态提醒',
+          badge: unreadCount > 0,
+          onClick: () => navigate('/notifications'),
+        },
         { icon: FileImage, label: '我的帖子', desc: `${stats?.postCount ?? 0} 篇`, onClick: () => navigate('/my-posts') },
         { icon: Sparkles, label: '我的搭配', desc: 'AI 穿搭方案', onClick: () => navigate('/outfit') },
         { icon: Bookmark, label: '我的收藏', desc: `${collectCount} 篇内容`, onClick: () => navigate('/wishlist') },
@@ -93,7 +104,17 @@ export default function ProfileMenu({ stats, collectCount = 0 }: Props) {
               >
                 <item.icon size={16} className={'danger' in item && item.danger ? 'text-red-400' : 'text-neutral-400'} />
                 <span className="flex-1 text-sm text-left font-medium">{item.label}</span>
-                {'desc' in item && item.desc && <span className="text-xs text-neutral-400">{item.desc}</span>}
+                {'desc' in item && item.desc && (
+                  <span
+                    className={
+                      'badge' in item && item.badge
+                        ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-500 text-white tabular-nums'
+                        : 'text-xs text-neutral-400'
+                    }
+                  >
+                    {item.desc}
+                  </span>
+                )}
                 {!('danger' in item && item.danger) && <ChevronRight size={14} className="text-neutral-300" />}
               </button>
             ))}

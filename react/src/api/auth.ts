@@ -11,6 +11,7 @@ export interface LoginParams {
 export interface VirtualCodeParams {
   phone: string;
   code: string;
+  type?: "login" | "reset";
 }
 
 export interface PasswordLoginParams {
@@ -22,6 +23,13 @@ export interface RegisterParams {
   account: string;
   password: string;
   nickname?: string;
+  phone?: string;
+}
+
+export interface ResetPasswordParams {
+  phone: string;
+  code: string;
+  newPassword: string;
 }
 
 export interface AuthResponse {
@@ -49,7 +57,11 @@ export interface UserProfile {
 
 /** 上报前端生成的虚拟验证码（不发送真实短信） */
 export async function sendVirtualCode(params: VirtualCodeParams): Promise<void> {
-  await api.post('/v1/users/otp/virtual', { phone: params.phone, code: params.code }, { skipAuth: true });
+  await api.post(
+    '/v1/users/otp/virtual',
+    { phone: params.phone, code: params.code, ...(params.type ? { type: params.type } : {}) },
+    { skipAuth: true }
+  );
 }
 
 /** 登录/注册（验证码） */
@@ -69,6 +81,11 @@ export async function loginWithPassword(params: PasswordLoginParams): Promise<Au
 /** 账号密码注册 */
 export async function register(params: RegisterParams): Promise<AuthResponse> {
   return api.post<AuthResponse>('/v1/users/register', params, { skipAuth: true });
+}
+
+/** 忘记密码：通过已绑定手机号与验证码重置密码 */
+export async function resetPasswordByPhone(params: ResetPasswordParams): Promise<void> {
+  await api.post('/v1/users/password/reset', params, { skipAuth: true });
 }
 
 /** 获取当前用户信息 */

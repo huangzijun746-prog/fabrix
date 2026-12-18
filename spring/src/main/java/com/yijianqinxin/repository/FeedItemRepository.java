@@ -19,6 +19,30 @@ public interface FeedItemRepository extends JpaRepository<FeedItem, UUID> {
 
     long countByIsDeletedFalseAndHiddenFalse();
 
+    /** 风格流频道与关键词筛选（原生 SQL，空串短路避免 null 参数类型推断问题） */
+    @Query(value = "select * from feed_items f "
+            + "where f.is_deleted = false and f.hidden = false "
+            + "and (cast(:pattern as text) = '' "
+            + "  or concat_ws(' ', f.title, coalesce(f.\"desc\", ''), coalesce(cast(f.topics as text), '')) ~* cast(:pattern as text)) "
+            + "and (cast(:kw as text) = '' "
+            + "  or strpos(lower(concat_ws(' ', f.title, coalesce(f.\"desc\", ''), coalesce(cast(f.topics as text), ''))), lower(cast(:kw as text))) > 0) "
+            + "order by f.published_at desc limit :size offset :offset",
+            nativeQuery = true)
+    List<FeedItem> findVisibleFiltered(@Param("pattern") String pattern,
+                                       @Param("kw") String keyword,
+                                       @Param("size") int size,
+                                       @Param("offset") int offset);
+
+    @Query(value = "select count(*) from feed_items f "
+            + "where f.is_deleted = false and f.hidden = false "
+            + "and (cast(:pattern as text) = '' "
+            + "  or concat_ws(' ', f.title, coalesce(f.\"desc\", ''), coalesce(cast(f.topics as text), '')) ~* cast(:pattern as text)) "
+            + "and (cast(:kw as text) = '' "
+            + "  or strpos(lower(concat_ws(' ', f.title, coalesce(f.\"desc\", ''), coalesce(cast(f.topics as text), ''))), lower(cast(:kw as text))) > 0)",
+            nativeQuery = true)
+    long countVisibleFiltered(@Param("pattern") String pattern,
+                              @Param("kw") String keyword);
+
     Optional<FeedItem> findById(UUID id);
 
     /** 我的作品：user 本人或其 studio 发的（对齐 getMyFeedItems 的 authorFilter） */

@@ -7,7 +7,7 @@
  */
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, RefreshCw, Shirt, X, Loader2, Heart, Trash2, ArrowRight, Check, Camera, PenLine } from "lucide-react";
+import { Sparkles, RefreshCw, Shirt, X, Loader2, Heart, Trash2, ArrowRight, Check, Camera, PenLine, Layers } from "lucide-react";
 import { Button } from "@heroui/button";
 import { useWeather, useSchedule, useWardrobeOutfit } from "@/hooks/use-feed";
 import { useSavedOutfits } from "@/hooks/use-outfit";
@@ -15,6 +15,7 @@ import { getWardrobeItems, critiqueOutfit, critiqueWornLook, type OutfitCritique
 import { uploadImage } from "@/api/upload";
 import { CritiqueCard } from "@/components/wardrobe/critique-card";
 import SavedOutfitDrawer from "@/components/wardrobe/saved-outfit-drawer";
+import type { FlatlayGarment } from "@/components/wardrobe/flatlay-studio";
 import PublishModal from "@/components/feed/publish-modal";
 import { PickCard, PickCardIconBadge } from "@/components/pick-card";
 import type { SavedOutfit, WardrobeItem } from "@/api/types";
@@ -130,7 +131,7 @@ export default function OutfitPage() {
   // ── 收藏搭配抽屉 / 发布到时尚社区 ──
   const [openOutfit, setOpenOutfit] = useState<SavedOutfit | null>(null);
   const [publishInitial, setPublishInitial] = useState<
-    { images: string[]; title: string; desc: string } | undefined
+    { images: string[]; title: string; desc: string; topics?: string[] } | undefined
   >(undefined);
   const [manualSaving, setManualSaving] = useState(false);
   const [manualSavedFlash, setManualSavedFlash] = useState(false);
@@ -224,12 +225,73 @@ export default function OutfitPage() {
       .map((i) => i.label)
       .filter((v, i, arr) => v && arr.indexOf(v) === i)
       .join(" + ");
+    const imgs = o.imageUrl
+      ? [o.imageUrl, ...(o.items ?? []).map((i) => i.image)].slice(0, 9)
+      : (o.items ?? []).map((i) => i.image).slice(0, 9);
     setPublishInitial({
-      images: (o.items ?? []).map((i) => i.image).slice(0, 9),
+      images: imgs,
       title: scene ? `我的${scene}搭配` : "我的搭配",
       desc: o.reason || "",
     });
     setOpenOutfit(null);
+  };
+
+  /** 跳转到独立「画布工作台（/studio）」进行杂志风拼贴 */
+  const openFlatlayFromAI = () => {
+    if (!outfit?.items?.length) return;
+    const items: FlatlayGarment[] = outfit.items.map((it) => ({
+      id: it.id,
+      name: it.name,
+      image: it.image,
+      category: it.category,
+      label: it.label,
+    }));
+    navigate("/studio", {
+      state: {
+        items,
+        title: "TODAY'S LOOKBOOK",
+        note: outfit.reason || "",
+      },
+    });
+  };
+
+  const openFlatlayFromManual = () => {
+    if (pickedItems.length < 2) return;
+    const items: FlatlayGarment[] = pickedItems.map((w) => ({
+      id: w.id,
+      name: w.title,
+      image: w.image,
+      category: w.category,
+      color: w.color,
+    }));
+    navigate("/studio", {
+      state: {
+        items,
+        title: "MY FLAT-LAY EDIT",
+        note: critique?.verdict || `自选 ${pickedItems.length} 件单品杂志风拼贴`,
+      },
+    });
+  };
+
+  const openFlatlayFromSaved = (o: SavedOutfit) => {
+    const list = o.items ?? [];
+    if (list.length === 0) return;
+    setOpenOutfit(null);
+    const items: FlatlayGarment[] = list.map((it) => ({
+      id: it.id,
+      name: it.name,
+      image: it.image,
+      category: it.category,
+      label: it.label,
+      color: it.color,
+    }));
+    navigate("/studio", {
+      state: {
+        items,
+        title: "ARCHIVE LOOKBOOK",
+        note: o.reason || "",
+      },
+    });
   };
 
   /** 自己搭：把选中的单品按穿搭角色排序后展示 */
@@ -333,14 +395,24 @@ export default function OutfitPage() {
                 showPrice={false}
                 onItemClick={() => navigate("/wardrobe")}
                 footer={
-                  <button
-                    onClick={handleSave}
-                    disabled={!outfit?.items?.length || saving}
-                    className="w-full flex items-center justify-center gap-1.5 text-xs font-medium py-2.5 rounded-full bg-neutral-900 text-white hover:bg-neutral-700 transition-colors disabled:opacity-40"
-                  >
-                    {saving ? <Loader2 size={12} className="animate-spin" /> : <Heart size={12} />}
-                    {savedFlash ? "已收藏" : "收藏这套搭配"}
-                  </button>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      onClick={openFlatlayFromAI}
+                      disabled={!outfit?.items?.length}
+                      className="flex items-center justify-center gap-1.5 text-xs font-medium py-2.5 rounded-full border border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400 transition-colors disabled:opacity-40"
+                    >
+                      <Layers size={12} />
+                      杂志画布拼贴
+                    </button>
+                    <button
+                      onClick={handleSave}
+                      disabled={!outfit?.items?.length || saving}
+                      className="flex items-center justify-center gap-1.5 text-xs font-medium py-2.5 rounded-full bg-neutral-900 text-white hover:bg-neutral-700 transition-colors disabled:opacity-40"
+                    >
+                      {saving ? <Loader2 size={12} className="animate-spin" /> : <Heart size={12} />}
+                      {savedFlash ? "已收藏" : "收藏这套搭配"}
+                    </button>
+                  </div>
                 }
               />
             </div>
@@ -402,7 +474,16 @@ export default function OutfitPage() {
                   })}
                 </div>
               )}
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                <Button
+                  radius="full" size="sm" variant="bordered"
+                  className="border-neutral-200 text-neutral-700 text-xs"
+                  startContent={<Layers size={11} />}
+                  isDisabled={picked.length < 2}
+                  onPress={openFlatlayFromManual}
+                >
+                  杂志画布
+                </Button>
                 <Button
                   radius="full" size="sm" variant="bordered"
                   className="border-neutral-200 text-neutral-700 text-xs"
@@ -632,6 +713,7 @@ export default function OutfitPage() {
         isOpen={Boolean(openOutfit)}
         onClose={() => setOpenOutfit(null)}
         onPublish={handlePublishOutfit}
+        onOpenFlatlay={openFlatlayFromSaved}
       />
 
       {/* ── 发布到时尚社区 ── */}

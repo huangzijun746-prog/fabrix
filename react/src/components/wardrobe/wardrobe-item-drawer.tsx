@@ -3,8 +3,11 @@
  * 功能：标题/简介手动编辑、AI一键识图、风格向量滑块微调
  */
 import { useState, useEffect } from "react";
-import { X, Sparkles, Loader2, Plus, Trash2 } from "lucide-react";
+import { X, Sparkles, Loader2, Plus, Trash2, Scissors, RotateCcw } from "lucide-react";
 import { updateWardrobeItem, aiRecognizeItem } from "@/api/wardrobe";
+import { uploadImage } from "@/api/upload";
+import { removeImageBackground } from "@/lib/background-removal";
+import { toast } from "@/components/toast";
 import type { WardrobeItem, StyleVector } from "@/api/types";
 
 interface Props {
@@ -54,6 +57,10 @@ function VectorSlider({ label, leftLabel, rightLabel, value, onChange }: {
 
 export default function WardrobeItemDrawer({ item, isOpen, onClose, onUpdate, onDelete }: Props) {
   const [tab, setTab] = useState<"info" | "vector">("info");
+  const [image, setImage] = useState("");
+  const [cutoutApplied, setCutoutApplied] = useState(false);
+  const [cutoutLoading, setCutoutLoading] = useState(false);
+  const [cutoutStage, setCutoutStage] = useState("");
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -65,14 +72,16 @@ export default function WardrobeItemDrawer({ item, isOpen, onClose, onUpdate, on
 
   useEffect(() => {
     if (item) {
+      setImage(item.image);
       setTitle(item.title);
       setDesc(item.desc ?? "");
       setTags([...item.tags]);
       setVector({ ...item.vector });
     } else {
-      setTitle(""); setDesc(""); setTags([]);
+      setImage(""); setTitle(""); setDesc(""); setTags([]);
       setVector({ formal: 50, minimal: 50, street: 50, classic: 50, cool: 50 });
     }
+    setCutoutApplied(false); setCutoutLoading(false); setCutoutStage("");
     setDirty(false); setTab("info"); setTagInput("");
   }, [item, isOpen]);
 
@@ -85,19 +94,51 @@ export default function WardrobeItemDrawer({ item, isOpen, onClose, onUpdate, on
     if (!item) return;
     setAiLoading(true);
     try {
-      const r = await aiRecognizeItem(item.image);
+      const r = await aiRecognizeItem(image || item.image);
       setTitle(r.title); setDesc(r.desc); setTags(r.tags); setVector(r.vector);
       setDirty(true);
     } finally { setAiLoading(false); }
+  };
+
+  const handleCutout = async () => {
+    if (!item || cutoutLoading) return;
+    setCutoutLoading(true);
+    setCutoutStage("正在智能抠图…");
+    try {
+      const res = await removeImageBackground(item.image, {
+        mode: "ai",
+        fileName: `${item.title}.png`,
+        onProgress: (_, stage) => setCutoutStage(stage),
+      });
+      setCutoutStage("正在保存透明底图片…");
+      const newUrl = await uploadImage(res.file);
+      setImage(newUrl);
+      setCutoutApplied(true);
+      setDirty(true);
+      toast("已去除背景，点击「保存更改」即可应用到衣橱", "success");
+    } catch {
+      toast("抠图失败，请稍后重试", "error");
+    } finally {
+      setCutoutLoading(false);
+      setCutoutStage("");
+    }
   };
 
   const handleSave = async () => {
     if (!item) return;
     setSaving(true);
     try {
-      const updated = await updateWardrobeItem(item.id, { title, desc, tags, vector });
+      const updated = await updateWardrobeItem(item.id, {
+        ...(image && image !== item.image ? { image } : {}),
+        title,
+        desc,
+        tags,
+        vector,
+      });
       onUpdate(updated);
+      setCutoutApplied(false);
       setDirty(false);
+      toast("衣物信息已保存", "success");
     } finally { setSaving(false); }
   };
 
@@ -136,16 +177,68 @@ export default function WardrobeItemDrawer({ item, isOpen, onClose, onUpdate, on
         <div className="flex flex-col lg:flex lg:flex-row flex-1 min-h-0">
           {/* Left: image — desktop only */}
           <div className="hidden lg:block lg:w-[300px] lg:shrink-0 p-5">
-            <div className="relative rounded-2xl overflow-hidden aspect-[3/4] bg-neutral-50">
-              <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
-              <button
-                onClick={handleAI}
-                disabled={aiLoading}
-                className="absolute bottom-3 inset-x-3 flex items-center justify-center gap-2 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-white text-xs font-medium py-2 rounded-xl transition-colors disabled:opacity-60"
-              >
-                {aiLoading ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                {aiLoading ? "AI 识图中…" : "AI 一键识图"}
-              </button>
+            <div
+              className="relative rounded-2xl overflow-hidden aspect-[3/4] bg-neutral-50 border border-neutral-100"
+              style={
+                cutoutApplied
+                  ? {
+                      backgroundColor: "#fafafa",
+                      backgroundImage:
+                        "linear-gradient(45deg, #efefef 25%, transparent 25%), linear-gradient(-45deg, #efefef 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #efefef 75%), linear-gradient(-45deg, transparent 75%, #efefef 75%)",
+                      backgroundSize: "14px 14px",
+                      backgroundPosition: "0 0, 0 7px, 7px -7px, -7px 0px",
+                    }
+                  : undefined
+              }
+            >
+              <img
+                src={image || item.image}
+                alt={item.title}
+                className={`w-full h-full ${
+                  cutoutApplied
+                    ? "object-contain p-3 drop-shadow-[0_10px_14px_rgba(0,0,0,0.16)]"
+                    : "object-cover"
+                }`}
+              />
+              {cutoutLoading && (
+                <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 text-white px-4 text-center">
+                  <Loader2 size={20} className="animate-spin" />
+                  <span className="text-[11px]">{cutoutStage || "抠图中…"}</span>
+                </div>
+              )}
+              <div className="absolute bottom-3 inset-x-3 flex gap-1.5">
+                {cutoutApplied ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImage(item.image);
+                      setCutoutApplied(false);
+                    }}
+                    className="flex-1 flex items-center justify-center gap-1 bg-white/90 hover:bg-white backdrop-blur-sm text-neutral-700 text-[11px] font-medium py-2 rounded-xl transition-colors"
+                  >
+                    <RotateCcw size={12} /> 恢复原图
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleCutout}
+                    disabled={cutoutLoading || aiLoading}
+                    className="flex-1 flex items-center justify-center gap-1 bg-white/90 hover:bg-white backdrop-blur-sm text-neutral-900 text-[11px] font-medium py-2 rounded-xl transition-colors disabled:opacity-60"
+                  >
+                    {cutoutLoading ? <Loader2 size={12} className="animate-spin" /> : <Scissors size={12} />}
+                    去背景
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAI}
+                  disabled={aiLoading || cutoutLoading}
+                  className="flex-1 flex items-center justify-center gap-1 bg-black/65 hover:bg-black/85 backdrop-blur-sm text-white text-[11px] font-medium py-2 rounded-xl transition-colors disabled:opacity-60"
+                >
+                  {aiLoading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                  {aiLoading ? "识图中…" : "AI 识图"}
+                </button>
+              </div>
             </div>
             {item.brand && <p className="text-center text-[10px] text-neutral-400 mt-2">{item.brand}</p>}
             {item.aiGenerated && (
@@ -159,15 +252,25 @@ export default function WardrobeItemDrawer({ item, isOpen, onClose, onUpdate, on
           {/* Mobile: compact image row */}
           <div className="lg:hidden flex items-center gap-3 px-5 py-3 border-b border-neutral-100 shrink-0">
             <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-neutral-100 shrink-0">
-              <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+              <img src={image || item.image} alt={item.title} className="w-full h-full object-contain" />
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs font-medium text-neutral-900 truncate">{item.title}</p>
               {item.brand && <p className="text-[10px] text-neutral-400">{item.brand}</p>}
             </div>
             <button
+              type="button"
+              onClick={handleCutout}
+              disabled={cutoutLoading || aiLoading}
+              className="shrink-0 flex items-center gap-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[11px] font-medium px-2.5 py-1.5 rounded-full transition-colors disabled:opacity-60"
+            >
+              {cutoutLoading ? <Loader2 size={11} className="animate-spin" /> : <Scissors size={11} />}
+              {cutoutLoading ? "抠图中" : "去背景"}
+            </button>
+            <button
+              type="button"
               onClick={handleAI}
-              disabled={aiLoading}
+              disabled={aiLoading || cutoutLoading}
               className="shrink-0 flex items-center gap-1.5 bg-neutral-900 hover:bg-neutral-700 text-white text-[11px] font-medium px-3 py-1.5 rounded-full transition-colors disabled:opacity-60"
             >
               {aiLoading ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}

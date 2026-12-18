@@ -4,6 +4,7 @@ import com.yijianqinxin.common.BusinessException;
 import com.yijianqinxin.dto.FeedDtos.ScheduleRequest;
 import com.yijianqinxin.entity.Schedule;
 import com.yijianqinxin.repository.ScheduleRepository;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +20,18 @@ import java.util.*;
 public class ScheduleService {
 
     private final ScheduleRepository scheduleRepo;
+    private final StringRedisTemplate redis;
 
-    public ScheduleService(ScheduleRepository scheduleRepo) {
+    public ScheduleService(ScheduleRepository scheduleRepo, StringRedisTemplate redis) {
         this.scheduleRepo = scheduleRepo;
+        this.redis = redis;
+    }
+
+    private void invalidateTodayOutfitCache(UUID userId) {
+        try {
+            redis.delete(WardrobeService.dailyOutfitCacheKey(userId));
+        } catch (Exception ignored) {
+        }
     }
 
     /** 获取用户今日及未来日程（近期） */
@@ -62,7 +72,9 @@ public class ScheduleService {
         s.setEndTime(body.endTime());
         s.setType(body.type() != null ? body.type() : "personal");
         s.setNote(body.note());
-        return rowDto(scheduleRepo.saveAndFlush(s));
+        Map<String, Object> dto = rowDto(scheduleRepo.saveAndFlush(s));
+        invalidateTodayOutfitCache(userId);
+        return dto;
     }
 
     /** 更新日程 */
@@ -80,7 +92,9 @@ public class ScheduleService {
         if (patch.note() != null) existing.setNote(patch.note());
         existing.setUpdatedAt(java.time.OffsetDateTime.now());
 
-        return rowDto(scheduleRepo.saveAndFlush(existing));
+        Map<String, Object> dto = rowDto(scheduleRepo.saveAndFlush(existing));
+        invalidateTodayOutfitCache(userId);
+        return dto;
     }
 
     /** 删除日程 */
@@ -90,6 +104,7 @@ public class ScheduleService {
         Schedule s = scheduleRepo.findByIdAndUserId(sid, userId)
                 .orElseThrow(() -> new BusinessException("日程不存在", 404));
         scheduleRepo.delete(s);
+        invalidateTodayOutfitCache(userId);
     }
 
     /* ── DTO ───────────────────────────────────── */

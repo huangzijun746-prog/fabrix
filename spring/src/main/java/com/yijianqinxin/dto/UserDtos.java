@@ -9,7 +9,9 @@ public class UserDtos {    public record VirtualCodeRequest(
             @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
             String phone,
             @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^\\d{6}$", message = "验证码格式不正确")
-            String code) {}
+            String code,
+            @jakarta.validation.constraints.Pattern(regexp = "^(login|reset)$", message = "验证码用途不正确")
+            String type) {}
 
     public record OtpRequest(
             @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
@@ -28,7 +30,18 @@ public class UserDtos {    public record VirtualCodeRequest(
             String account,
             @NotBlank @Size(min = 6, max = 64, message = "密码长度须为 6-64")
             String password,
-            @Size(min = 1, max = 50) String nickname) {}
+            @Size(min = 1, max = 50) String nickname,
+            @jakarta.validation.constraints.Pattern(regexp = "^$|^1[3-9]\\d{9}$", message = "手机号格式不正确")
+            String phone) {}
+
+    /** 忘记密码：通过已绑定手机号 + 验证码重置密码 */
+    public record ResetPasswordRequest(
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+            String phone,
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^\\d{6}$", message = "验证码格式不正确")
+            String code,
+            @NotBlank @Size(min = 6, max = 64, message = "新密码长度须为 6-64")
+            String newPassword) {}
 
     public record PasswordLoginRequest(
             @NotBlank @Size(max = 50) String account,

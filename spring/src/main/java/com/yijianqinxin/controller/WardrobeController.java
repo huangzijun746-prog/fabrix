@@ -135,8 +135,9 @@ public class WardrobeController {
      */
     @PostMapping("/critique-worn")
     public ApiResponse<Map<String, Object>> critiqueWornLook(
+            HttpServletRequest request,
             @Valid @RequestBody CritiqueWornRequest body) {
-        Map<String, Object> data = wardrobeService.critiqueWornLook(body.photoUrl());
+        Map<String, Object> data = wardrobeService.critiqueWornLook(uid(request), body.photoUrl());
         return ApiResponse.ok(data, "点评完成");
     }
 

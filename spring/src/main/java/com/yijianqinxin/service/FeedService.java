@@ -83,13 +83,39 @@ public class FeedService {
 
     /* ── 风格流列表 ─────────────────────────────── */
 
+    /** 频道 Tab → 匹配标题/描述/话题标签的正则（空串代表全部「推荐」） */
+    private static String resolveTabPattern(String tab) {
+        if (tab == null || tab.isBlank()) return "";
+        return switch (tab.trim().toLowerCase(Locale.ROOT)) {
+            case "1", "trend" -> "潮流|潮牌|先锋|时尚|复古|撞色|设计感|辣妹|千禧|y2k|trend";
+            case "2", "minimal" -> "极简|简约|黑白|素色|冷淡|基础款|松弛|胶囊|cleanfit|clean|minimal";
+            case "3", "street" -> "街头|工装|卫衣|滑板|运动|机能|潮酷|球鞋|廓形|oversize|hiphop|street";
+            case "4", "office" -> "通勤|职场|西装|衬衫|上班|商务|正式|面试|知性|轻熟|风衣|大衣|office";
+            default -> "";
+        };
+    }
+
     public Map<String, Object> getFeedItems(int page, int pageSize, UUID userId) {
+        return getFeedItems(page, pageSize, userId, null, null);
+    }
+
+    public Map<String, Object> getFeedItems(int page, int pageSize, UUID userId, String tab, String keyword) {
         int p = Math.max(1, page);
         int size = Math.min(50, Math.max(1, pageSize));
         int offset = (p - 1) * size;
 
-        List<FeedItem> rows = itemRepo.findVisible(PageRequest.of(p - 1, size));
-        long total = itemRepo.countByIsDeletedFalseAndHiddenFalse();
+        String pattern = resolveTabPattern(tab);
+        String kw = keyword != null ? keyword.trim().replaceFirst("^#+", "") : "";
+
+        List<FeedItem> rows;
+        long total;
+        if (pattern.isEmpty() && kw.isEmpty()) {
+            rows = itemRepo.findVisible(PageRequest.of(p - 1, size));
+            total = itemRepo.countByIsDeletedFalseAndHiddenFalse();
+        } else {
+            rows = itemRepo.findVisibleFiltered(pattern, kw, size, offset);
+            total = itemRepo.countVisibleFiltered(pattern, kw);
+        }
 
         Set<UUID> likedSet = new HashSet<>();
         Set<UUID> collectedSet = new HashSet<>();

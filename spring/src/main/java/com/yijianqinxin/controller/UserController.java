@@ -42,10 +42,10 @@ public class UserController {
         return (String) request.getAttribute("uid");
     }
 
-    /** 虚拟验证码：前端生成后上报，服务端仅缓存用于登录校验 */
+    /** 虚拟验证码：前端生成后上报，服务端仅缓存用于登录或找回密码校验 */
     @PostMapping("/otp/virtual")
     public ApiResponse<Map<String, String>> storeVirtualCode(@Valid @RequestBody VirtualCodeRequest body) {
-        usersService.storeVirtualCode(body.phone(), body.code());
+        usersService.storeVirtualCode(body.phone(), body.code(), body.type());
         return ApiResponse.ok(Map.of("phone", body.phone()), "虚拟验证码已生成");
     }
 
@@ -66,10 +66,18 @@ public class UserController {
     @PostMapping("/register")
     public ApiResponse<Map<String, Object>> register(@Valid @RequestBody RegisterRequest body,
                                                      HttpServletRequest request) {
-        UsersService.LoginResult result = usersService.registerByPassword(body.account(), body.password(), body.nickname());
+        UsersService.LoginResult result = usersService.registerByPassword(
+                body.account(), body.password(), body.nickname(), body.phone());
         TokenManager.TokenPair token = tokenManager.generateToken(request, result.uid(), result.role(), 1800, 3600 * 24);
         updateUserIpAsync(result.uid(), request);
         return ApiResponse.ok(Map.of("uid", result.uid(), "token", token), "注册成功");
+    }
+
+    /** 忘记密码：手机号 + 验证码重置密码 */
+    @PostMapping("/password/reset")
+    public ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest body) {
+        usersService.resetPasswordByPhone(body.phone(), body.code(), body.newPassword());
+        return ApiResponse.ok(null, "密码重置成功，请使用新密码登录");
     }
 
     /** 账号密码登录 */

@@ -3,10 +3,12 @@
  *
  * 展示身高、体重、三维（胸围/腰围/臀围），支持 Modal 编辑。
  */
-import { useState, useCallback } from "react";
-import { Ruler, Weight, Edit3, X, Save } from "lucide-react";
+import { useState, useCallback, useMemo } from "react";
+import { Ruler, Weight, Edit3, X, Save, Sparkles } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
+import { useCacheStore } from "@/store/cache";
 import { updateProfile } from "@/api/user";
+import { toast } from "@/components/toast";
 
 interface BodyField {
     key: "height" | "weight" | "bust" | "waist" | "hip";
@@ -28,9 +30,34 @@ const BODY_FIELDS: BodyField[] = [
 
 type BodyData = Record<"height" | "weight" | "bust" | "waist" | "hip", number | null | undefined>;
 
+/** 与后端 AiPrompts.describeBodyProfile 对齐的体型推导，用于个人中心直观反馈 */
+function deriveBodyShape(
+    bust?: number | null,
+    waist?: number | null,
+    hip?: number | null,
+): { name: string; tip: string } | null {
+    if (bust == null || waist == null || hip == null || bust <= 0 || hip <= 0) return null;
+    const waistToHip = waist / hip;
+    const waistToBust = waist / bust;
+    if (Math.abs(bust - hip) <= 5 && waistToHip <= 0.76 && waistToBust <= 0.76) {
+        return { name: "沙漏型", tip: "AI 搭配将优先凸显腰线与曲线比例" };
+    }
+    if (hip - bust >= 5) {
+        return { name: "梨型", tip: "AI 搭配将注重上身焦点与高腰直筒修饰" };
+    }
+    if (bust - hip >= 5) {
+        return { name: "倒三角型", tip: "AI 搭配将优选垂坠简洁上装与平衡感下装" };
+    }
+    if (waistToHip >= 0.85 && waistToBust >= 0.85) {
+        return { name: "苹果型", tip: "AI 搭配将偏向利落 V 领与纵向延伸版型" };
+    }
+    return { name: "直筒 H 型", tip: "AI 搭配将注重叠穿层次与高腰比例塑造" };
+}
+
 export default function BodyDataCard() {
     const user = useAuthStore((s) => s.user);
     const updateUser = useAuthStore((s) => s.updateUser);
+    const invalidateCache = useCacheStore((s) => s.invalidate);
     const [editing, setEditing] = useState(false);
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState<BodyData>({
@@ -40,6 +67,11 @@ export default function BodyDataCard() {
         waist: null,
         hip: null,
     });
+
+    const bodyShape = useMemo(
+        () => deriveBodyShape(user?.bust, user?.waist, user?.hip),
+        [user?.bust, user?.waist, user?.hip],
+    );
 
     const openEditor = useCallback(() => {
         setForm({
@@ -63,13 +95,15 @@ export default function BodyDataCard() {
             }
             const updated = await updateProfile(patch);
             updateUser(updated);
+            invalidateCache("feed:wardrobeOutfit");
+            toast("身体数据已保存，AI 搭配将按最新体型推荐", "success");
             setEditing(false);
         } catch {
             // toast 由 http.ts 全局处理
         } finally {
             setSaving(false);
         }
-    }, [form, updateUser]);
+    }, [form, updateUser, invalidateCache]);
 
     const hasData = BODY_FIELDS.some((f) => user?.[f.key] != null);
 
@@ -93,19 +127,32 @@ export default function BodyDataCard() {
                     </div>
 
                     {hasData ? (
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                            {BODY_FIELDS.map((f) => {
-                                const val = user?.[f.key];
-                                return (
-                                    <div key={f.key} className="bg-neutral-50 rounded-xl px-3 py-2.5 text-center">
-                                        <p className="text-[10px] text-neutral-400 mb-0.5">{f.label}</p>
-                                        <p className="text-sm font-semibold text-neutral-900">
-                                            {val != null ? val : "--"}
-                                            <span className="text-[10px] text-neutral-400 font-normal ml-0.5">{f.unit}</span>
-                                        </p>
-                                    </div>
-                                );
-                            })}
+                        <div className="space-y-3">
+                            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                                {BODY_FIELDS.map((f) => {
+                                    const val = user?.[f.key];
+                                    return (
+                                        <div key={f.key} className="bg-neutral-50 rounded-xl px-3 py-2.5 text-center">
+                                            <p className="text-[10px] text-neutral-400 mb-0.5">{f.label}</p>
+                                            <p className="text-sm font-semibold text-neutral-900">
+                                                {val != null ? val : "--"}
+                                                <span className="text-[10px] text-neutral-400 font-normal ml-0.5">{f.unit}</span>
+                                            </p>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            {bodyShape && (
+                                <div className="flex items-center gap-2 rounded-xl bg-neutral-50/90 border border-neutral-100 px-3 py-2">
+                                    <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full bg-neutral-900 text-white">
+                                        <Sparkles size={10} />
+                                        {bodyShape.name}
+                                    </span>
+                                    <p className="text-[11px] text-neutral-500 leading-snug">
+                                        {bodyShape.tip}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     ) : (
                         <button

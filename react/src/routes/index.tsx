@@ -12,11 +12,13 @@ const IndexPage = lazy(() => import("@/pages/index"));
 // ── Guest-only pages ───────────────────────────────────────────────────────
 const LoginPage = lazy(() => import("@/pages/login"));
 const RegisterPage = lazy(() => import("@/pages/register"));
+const ForgotPasswordPage = lazy(() => import("@/pages/forgot-password"));
 
 // ── Auth-required pages ────────────────────────────────────────────────────
 const FeedPage = lazy(() => import("@/pages/feed"));
 const WardrobePage = lazy(() => import("@/pages/wardrobe"));
 const OutfitPage = lazy(() => import("@/pages/outfit"));
+const StudioPage = lazy(() => import("@/pages/studio"));
 const ProfilePage = lazy(() => import("@/pages/profile"));
 const FeedDetailPage = lazy(() => import("@/pages/feed-detail"));
 const UserProfilePage = lazy(() => import("@/pages/user-profile"));
@@ -25,6 +27,7 @@ const WishlistPage = lazy(() => import("@/pages/wishlist"));
 const MyPostsPage = lazy(() => import("@/pages/my-posts"));
 const RedeemAdminInvitePage = lazy(() => import("@/pages/redeem-admin-invite"));
 const ChangePasswordPage = lazy(() => import("@/pages/change-password"));
+const NotificationsPage = lazy(() => import("@/pages/notifications"));
 
 // Simple full-screen spinner shown during lazy load
 function PageLoader() {
@@ -48,6 +51,7 @@ export default function AppRoutes() {
         <Route element={<RequireGuest />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         </Route>
 
         {/* ── Auth-required routes (redirect to /login if not logged in) ── */}
@@ -58,9 +62,11 @@ export default function AppRoutes() {
             <Route path="/user/:userId" element={<UserProfilePage />} />
             <Route path="/wardrobe" element={<WardrobePage />} />
             <Route path="/outfit" element={<OutfitPage />} />
+            <Route path="/studio" element={<StudioPage />} />
             <Route path="/follows" element={<FollowsPage />} />
             <Route path="/wishlist" element={<WishlistPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/my-posts" element={<MyPostsPage />} />
             {/* 管理后台已拆为独立应用（admin/），这里只保留邀请码兑换与改密码 */}
             <Route path="/redeem-admin-invite" element={<RedeemAdminInvitePage />} />

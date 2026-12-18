@@ -44,7 +44,7 @@ export async function deleteSchedule(id: string): Promise<void> {
 }
 
 export async function getFeedItems(
-  params?: PaginationParams & { tab?: string },
+  params?: PaginationParams & { tab?: string; keyword?: string },
 ): Promise<PaginatedResponse<FeedItem>> {
   const query = new URLSearchParams();
   if (params) {

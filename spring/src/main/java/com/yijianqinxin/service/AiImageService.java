@@ -44,6 +44,13 @@ public class AiImageService {
             new ImageTemplate("outfit-minimal", "极简穿搭", "生成简约干净的穿搭平铺图",
                     "极简风格商品平铺摄影，画面中整齐摆放这套穿搭单品：{{product}}。纯白背景，柔和阴影，高级质感，大量留白，高清，专业商品摄影，画面干净无文字水印。",
                     "1024x1024", "outfit"),
+            new ImageTemplate("outfit-flatlay-3d", "立体叠穿平铺", "外套自然微敞嵌入内搭、双鞋立体俯拍的杂志平铺大片",
+                    "高级时尚杂志棚拍立体平铺摄影（Editorial Flat-lay Photography），垂直俯拍整套完整穿搭：{{product}}。"
+                            + "叠穿细节要求：若同时包含外套与内搭上衣，请让外套自然微敞，内搭真实平铺嵌在外套内部，清晰露出内搭领口、帽檐或下摆层次，而非两件孤立并排；"
+                            + "裤装或裙装自然衔接在下方，呈现真实面料垂坠与柔和褶皱；"
+                            + "鞋履必须呈完整一双（左右两只）错落摆放，采用立体 3/4 俯拍角度展现鞋面与鞋型，不要只展示孤立单只侧面；"
+                            + "背景采用{{backdrop}}，柔和棚拍漫射光，真实自然落地阴影，构图居中留白充足，高定杂志画报质感，高清摄影，画面干净无任何文字和水印。",
+                    "1024x1536", "outfit"),
             new ImageTemplate("product-studio", "商品棚拍", "专业影棚风格的商品展示图",
                     "Professional studio product photography of {{product}}, {{color}} color, clean background, perfect lighting, commercial quality, e-commerce style, high detail, 8k resolution",
                     "1024x1024", "product"),

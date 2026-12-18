@@ -3,7 +3,7 @@
  * 打开后可查看这套搭配的整身与单件，并可直接发布到时尚社区
  */
 import { useState, useEffect } from "react";
-import { X, ArrowLeft, Share2, Shirt } from "lucide-react";
+import { X, ArrowLeft, Share2, Shirt, Layers } from "lucide-react";
 import type { SavedOutfit, OutfitItem } from "@/api/types";
 
 interface Props {
@@ -12,9 +12,11 @@ interface Props {
   onClose: () => void;
   /** 发布到时尚社区 */
   onPublish: (outfit: SavedOutfit) => void;
+  /** 用这套单品打开杂志风拼贴画布 */
+  onOpenFlatlay?: (outfit: SavedOutfit) => void;
 }
 
-export default function SavedOutfitDrawer({ outfit, isOpen, onClose, onPublish }: Props) {
+export default function SavedOutfitDrawer({ outfit, isOpen, onClose, onPublish, onOpenFlatlay }: Props) {
   const [active, setActive] = useState<OutfitItem | null>(null);
 
   // 换一套搭配 / 关闭时回到整身视图
@@ -159,10 +161,19 @@ export default function SavedOutfitDrawer({ outfit, isOpen, onClose, onPublish }
             </div>
 
             {/* 底部操作 */}
-            <div className="shrink-0 border-t border-neutral-100 p-4">
+            <div className="shrink-0 border-t border-neutral-100 p-4 flex gap-2.5">
+              {onOpenFlatlay && items.length > 0 && (
+                <button
+                  onClick={() => onOpenFlatlay(outfit)}
+                  className="flex-1 flex items-center justify-center gap-1.5 text-sm font-medium py-3 rounded-full border border-neutral-200 text-neutral-800 hover:border-neutral-400 transition-colors"
+                >
+                  <Layers size={13} />
+                  杂志画布拼贴
+                </button>
+              )}
               <button
                 onClick={() => onPublish(outfit)}
-                className="w-full flex items-center justify-center gap-1.5 text-sm font-medium py-3 rounded-full bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
+                className="flex-1 flex items-center justify-center gap-1.5 text-sm font-medium py-3 rounded-full bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
               >
                 <Share2 size={13} />
                 发布到时尚社区

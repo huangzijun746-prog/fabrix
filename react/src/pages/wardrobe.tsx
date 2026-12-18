@@ -5,6 +5,7 @@
 import { useState, useEffect } from "react";
 import { Sparkles, Plus, Search, X } from "lucide-react";
 import { getWardrobeItems, deleteWardrobeItem } from "@/api/wardrobe";
+import { useCacheStore } from "@/store/cache";
 import type { WardrobeItem, WardrobeCategory } from "@/api/types";
 import WardrobeItemDrawer from "@/components/wardrobe/wardrobe-item-drawer";
 import AddItemDrawer from "@/components/wardrobe/add-item-drawer";
@@ -22,7 +23,7 @@ const CATEGORIES: { key: WardrobeCategory; label: string }[] = [
 function SkeletonCard() {
   return (
     <div className="animate-pulse">
-      <div className="aspect-[3/4] bg-neutral-100 rounded-2xl" />
+      <div className="aspect-square bg-neutral-100 rounded-2xl" />
       <div className="mt-2 space-y-1.5 px-0.5">
         <div className="h-3 bg-neutral-100 rounded-full w-3/4" />
         <div className="h-2.5 bg-neutral-100 rounded-full w-1/2" />
@@ -32,32 +33,41 @@ function SkeletonCard() {
 }
 
 function ItemCard({ item, onClick }: { item: WardrobeItem; onClick: () => void }) {
+  const isCutout = item.image.includes("-cutout.png");
   return (
     <button onClick={onClick} className="group text-left w-full">
-      <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-neutral-100">
+      <div
+        className="relative aspect-square rounded-2xl overflow-hidden bg-white border border-neutral-100 group-hover:border-neutral-300 transition-colors"
+        style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}
+      >
         <img
           src={item.image}
           alt={item.title}
-          className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+          className={`w-full h-full object-contain p-2.5 sm:p-3 group-hover:scale-[1.04] transition-transform duration-500 ${
+            isCutout ? "drop-shadow-[0_8px_12px_rgba(0,0,0,0.14)]" : ""
+          }`}
         />
         {item.aiGenerated && (
-          <span className="absolute top-2 left-2 flex items-center gap-1 text-[9px] font-medium text-white bg-neutral-900/80 backdrop-blur-sm rounded-full px-2 py-0.5">
+          <span className="absolute top-2 left-2 flex items-center gap-0.5 text-[9px] font-medium text-neutral-600 bg-neutral-100/90 backdrop-blur-sm rounded-full px-1.5 py-0.5">
             <Sparkles size={8} /> AI
           </span>
         )}
-        {item.tags.length > 0 && (
-          <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black/50 to-transparent">
-            <div className="flex flex-wrap gap-1">
-              {item.tags.slice(0, 2).map((t) => (
-                <span key={t} className="text-[9px] text-white/90 bg-white/20 backdrop-blur-sm rounded-full px-1.5 py-0.5">{t}</span>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
-      <div className="mt-1.5 px-0.5 space-y-0.5">
+      <div className="mt-1.5 px-0.5 space-y-1">
         <p className="text-xs font-medium text-neutral-900 line-clamp-1">{item.title}</p>
-        {item.brand && <p className="text-[10px] text-neutral-400">{item.brand}</p>}
+        <div className="flex items-center gap-1 flex-wrap">
+          {item.brand && (
+            <span className="text-[10px] text-neutral-400 truncate max-w-[80px]">{item.brand}</span>
+          )}
+          {item.tags.slice(0, 2).map((t) => (
+            <span
+              key={t}
+              className="text-[9px] text-neutral-500 bg-neutral-100 rounded-full px-1.5 py-0.5 leading-none"
+            >
+              {t}
+            </span>
+          ))}
+        </div>
       </div>
     </button>
   );
@@ -92,19 +102,24 @@ export default function WardrobePage() {
       )
     : categoryFiltered;
 
+  const invalidateCache = useCacheStore((s) => s.invalidate);
+
   const handleItemUpdate = (updated: WardrobeItem) => {
     setAllItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
     setSelectedItem(updated);
+    invalidateCache("feed:wardrobeOutfit");
   };
 
   const handleItemAdded = (item: WardrobeItem) => {
     setAllItems((prev) => [item, ...prev]);
+    invalidateCache("feed:wardrobeOutfit");
   };
 
   const handleItemDelete = async (id: string) => {
     await deleteWardrobeItem(id);
     setAllItems((prev) => prev.filter((i) => i.id !== id));
     setDrawerOpen(false);
+    invalidateCache("feed:wardrobeOutfit");
   };
 
   return (
@@ -183,8 +198,8 @@ export default function WardrobePage() {
       {/* ── Grid ── */}
       <div className="px-6 lg:px-8 py-5">
         {loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-6">
-            {Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={i} />)}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
+            {Array.from({ length: 12 }).map((_, i) => <SkeletonCard key={i} />)}
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -197,7 +212,7 @@ export default function WardrobePage() {
             <p className="text-xs text-neutral-400 mt-1">点击右上角 + 按钮添加第一件</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5">
             {filtered.map((item) => (
               <ItemCard
                 key={item.id}

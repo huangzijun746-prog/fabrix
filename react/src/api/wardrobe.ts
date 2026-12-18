@@ -10,10 +10,10 @@ export async function getWardrobeItems(category?: WardrobeCategory): Promise<War
   return api.get<WardrobeItem[]>(`/v1/wardrobe/items${qs}`);
 }
 
-/** 更新衣物信息 */
+/** 更新衣物信息（支持去背景后替换图片） */
 export async function updateWardrobeItem(
   id: string,
-  patch: Partial<Pick<WardrobeItem, 'title' | 'desc' | 'tags' | 'vector'>>
+  patch: Partial<Pick<WardrobeItem, 'image' | 'title' | 'desc' | 'tags' | 'vector'>>
 ): Promise<WardrobeItem> {
   return api.patch<WardrobeItem>(`/v1/wardrobe/items/${id}`, patch);
 }

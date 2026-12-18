@@ -3,10 +3,10 @@
  * 用于瀑布流展示用户穿搭分享
  */
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Heart, MessageCircle, Bookmark, Sparkles } from "lucide-react";
-import { toggleLikeFeedItem } from "@/api/feed";
+import { toggleLikeFeedItem, toggleCollectFeedItem } from "@/api/feed";
 import { useFeedLikeStore } from "@/store/feed-like";
 import type { FeedItem } from "@/api/types";
 
@@ -75,11 +75,12 @@ function AuthorRow({ author, publishedAt }: { author: FeedItem["author"]; publis
 }
 
 function ActionBar({
-  item, liked, localLikes, onLike, onCollect, collected,
+  item, liked, localLikes, localCollects, onLike, onCollect, collected,
 }: {
   item: FeedItem;
   liked: boolean;
   localLikes: number;
+  localCollects: number;
   collected: boolean;
   onLike: (e: React.MouseEvent) => void;
   onCollect: (e: React.MouseEvent) => void;
@@ -123,7 +124,7 @@ function ActionBar({
         />
         <span className={`text-[11px] tabular-nums ${collected ? "text-neutral-900" : "text-neutral-400"
           }`}>
-          {formatCount(item.collects + (collected ? 1 : 0))}
+          {formatCount(localCollects)}
         </span>
       </button>
     </div>
@@ -136,15 +137,23 @@ interface StyleCardProps {
   item: FeedItem;
   /** 点击卡片回调（可扩展为打开详情弹窗）*/
   onClick?: (item: FeedItem) => void;
+  /** 点击卡片上的 #话题 标签筛选 */
+  onTopicClick?: (topic: string) => void;
 }
 
-export default function StyleCard({ item, onClick }: StyleCardProps) {
+export default function StyleCard({ item, onClick, onTopicClick }: StyleCardProps) {
   const navigate = useNavigate();
   const store = useFeedLikeStore();
   const likeState = store.get(item.id);
   const liked = likeState?.liked ?? item.liked ?? false;
   const localLikes = likeState?.likes ?? item.likes;
-  const [collected, setCollected] = useState(false);
+  const [collected, setCollected] = useState(Boolean(item.collected));
+  const [localCollects, setLocalCollects] = useState(item.collects ?? 0);
+
+  useEffect(() => {
+    setCollected(Boolean(item.collected));
+    setLocalCollects(item.collects ?? 0);
+  }, [item.id, item.collected, item.collects]);
 
   const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -158,10 +167,20 @@ export default function StyleCard({ item, onClick }: StyleCardProps) {
     }
   };
 
-  const handleCollect = (e: React.MouseEvent) => {
+  const handleCollect = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    setCollected((c) => !c);
-    // TODO: api.post(`/feed/items/${item.id}/collect`)
+    const prev = { collected, collects: localCollects };
+    const next = !collected;
+    setCollected(next);
+    setLocalCollects((c) => Math.max(0, c + (next ? 1 : -1)));
+    try {
+      const res = await toggleCollectFeedItem(item.id);
+      setCollected(res.collected);
+      setLocalCollects(res.collects);
+    } catch {
+      setCollected(prev.collected);
+      setLocalCollects(prev.collects);
+    }
   };
 
   return (
@@ -185,9 +204,19 @@ export default function StyleCard({ item, onClick }: StyleCardProps) {
         {item.topics && item.topics.length > 0 && (
           <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap gap-1">
             {item.topics.slice(0, 3).map((t) => (
-              <span key={t} className="text-[9px] text-white/80 bg-black/25 backdrop-blur-sm px-1.5 py-0.5 rounded-full">
+              <button
+                key={t}
+                type="button"
+                onClick={(e) => {
+                  if (onTopicClick) {
+                    e.stopPropagation();
+                    onTopicClick(t);
+                  }
+                }}
+                className="text-[9px] text-white/90 bg-black/30 hover:bg-black/55 backdrop-blur-sm px-1.5 py-0.5 rounded-full transition-colors"
+              >
                 #{t}
-              </span>
+              </button>
             ))}
           </div>
         )}
@@ -209,6 +238,7 @@ export default function StyleCard({ item, onClick }: StyleCardProps) {
             item={item}
             liked={liked}
             localLikes={localLikes}
+            localCollects={localCollects}
             collected={collected}
             onLike={handleLike}
             onCollect={handleCollect}

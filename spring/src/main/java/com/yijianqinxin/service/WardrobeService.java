@@ -8,6 +8,7 @@ import com.yijianqinxin.ai.AiClient;
 import com.yijianqinxin.ai.AiClient.AiUpstreamError;
 import com.yijianqinxin.ai.AiClient.ChatCompletion;
 import com.yijianqinxin.ai.AiPrompts;
+import com.yijianqinxin.ai.AiPrompts.BodyProfile;
 import com.yijianqinxin.ai.AiPrompts.CritiqueItem;
 import com.yijianqinxin.ai.AiPrompts.OutfitContext;
 import com.yijianqinxin.ai.AiPrompts.OutfitWardrobeItem;
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.*;
 
 /**
@@ -41,6 +42,12 @@ import java.util.*;
 public class WardrobeService {
 
     private static final Logger log = LoggerFactory.getLogger(WardrobeService.class);
+    private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+
+    /** 当日 AI 搭配缓存键（按 Asia/Shanghai 本地日期计算，避免凌晨 0-8 点 UTC 跨天串用） */
+    public static String dailyOutfitCacheKey(UUID userId) {
+        return "wardrobe:outfit:" + userId + ":" + LocalDate.now(SHANGHAI);
+    }
 
     /** 点评兜底标签（按索引），对齐 Node 版 enrichOutfits */
     private static final String[] ENRICH_LABELS = {"外套", "上衣", "裤装", "鞋子", "配饰"};
@@ -90,23 +97,37 @@ public class WardrobeService {
         item.setVector(body.vector() != null ? toJson(body.vector()) : null);
         item.setAiGenerated(body.aiGenerated() != null ? body.aiGenerated() : false);
         item.setAiAnalysis(body.aiAnalysis() != null ? toJson(body.aiAnalysis()) : null);
-        return itemDto(itemRepo.saveAndFlush(item));
+        Map<String, Object> saved = itemDto(itemRepo.saveAndFlush(item));
+        invalidateTodayOutfitCache(userId);
+        return saved;
     }
 
     @Transactional
     public Map<String, Object> updateItem(UUID userId, String id, PatchItemRequest patch) {
         WardrobeItem item = findItem(userId, id);
+        if (patch.image() != null && !patch.image().isBlank()) item.setImage(patch.image());
         if (patch.title() != null) item.setTitle(patch.title());
         if (patch.desc() != null) item.setDesc(patch.desc());
         if (patch.tags() != null) item.setTags(toJson(patch.tags()));
         if (patch.vector() != null) item.setVector(toJson(patch.vector()));
-        return itemDto(itemRepo.saveAndFlush(item));
+        Map<String, Object> saved = itemDto(itemRepo.saveAndFlush(item));
+        invalidateTodayOutfitCache(userId);
+        return saved;
     }
 
     @Transactional
     public void deleteItem(UUID userId, String id) {
         WardrobeItem item = findItem(userId, id);
         itemRepo.delete(item);
+        invalidateTodayOutfitCache(userId);
+    }
+
+    /** 清除当前用户当日搭配缓存（衣橱/日程/身材变更时调用） */
+    public void invalidateTodayOutfitCache(UUID userId) {
+        try {
+            redis.delete(dailyOutfitCacheKey(userId));
+        } catch (Exception ignored) {
+        }
     }
 
     /* ── AI 识图 ───────────────────────────────── */
@@ -170,8 +191,7 @@ public class WardrobeService {
             throw new BusinessException("衣橱为空，无法生成搭配", 200);
         }
 
-        String dateStr = LocalDate.now(ZoneOffset.UTC).toString();
-        String cacheKey = "wardrobe:outfit:" + userId + ":" + dateStr;
+        String cacheKey = dailyOutfitCacheKey(userId);
         if (!force) {
             try {
                 String cached = redis.opsForValue().get(cacheKey);
@@ -200,8 +220,7 @@ public class WardrobeService {
                 weather,
                 schedule != null ? schedule : null,
                 wardrobeCtx,
-                user != null && user.getHeight() != null ? user.getHeight() : null,
-                user != null && user.getWeight() != null ? user.getWeight() : null
+                toBodyProfile(user)
         ));
 
         try {
@@ -294,8 +313,9 @@ public class WardrobeService {
                     i.getTitle(), i.getCategory(), i.getColor(), parseTags(i.getTags()), i.getImage()));
         }
 
+        User user = userRepo.findById(userId).orElse(null);
         Map<String, Object> critique = parseCritique(
-                callCritique(AiPrompts.buildOutfitCritiqueMessages(critiqueItems)));
+                callCritique(AiPrompts.buildOutfitCritiqueMessages(critiqueItems, toBodyProfile(user))));
 
         List<String> categories = new ArrayList<>(items.size());
         for (WardrobeItem i : items) categories.add(i.getCategory());
@@ -303,10 +323,26 @@ public class WardrobeService {
     }
 
     /**
-     * 「今日实拍」：点评用户上传的全身照。
+     * 「今日实拍」：点评用户上传的全身照（结合用户身材与三围数据）。
      */
     public Map<String, Object> critiqueWornLook(String photoUrl) {
-        return parseCritique(callCritique(AiPrompts.buildWornLookCritiqueMessages(photoUrl)));
+        return critiqueWornLook(null, photoUrl);
+    }
+
+    public Map<String, Object> critiqueWornLook(UUID userId, String photoUrl) {
+        User user = userId != null ? userRepo.findById(userId).orElse(null) : null;
+        return parseCritique(callCritique(AiPrompts.buildWornLookCritiqueMessages(photoUrl, toBodyProfile(user))));
+    }
+
+    private static BodyProfile toBodyProfile(User user) {
+        if (user == null) return null;
+        return new BodyProfile(
+                user.getHeight(),
+                user.getWeight(),
+                user.getBust(),
+                user.getWaist(),
+                user.getHip()
+        );
     }
 
     /** 调视觉模型，把上游错误翻译成可读提示 */

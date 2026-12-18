@@ -81,10 +81,18 @@ public class UsersService {
         redis.delete(java.util.List.of(cacheKey, errorCountKey));
     }
 
-    /** 存储前端生成的虚拟验证码（不发送真实短信） */
+    /** 存储前端生成的虚拟验证码（不发送真实短信），支持 login / reset 两种场景 */
     public void storeVirtualCode(String phone, String code) {
-        redis.opsForValue().set("otp_verify:login:" + phone, code, Duration.ofSeconds(300));
-        redis.delete("otp_errors:login:" + phone);
+        storeVirtualCode(phone, code, "login");
+    }
+
+    public void storeVirtualCode(String phone, String code, String type) {
+        String scene = (type != null && !type.isBlank()) ? type : "login";
+        if ("reset".equals(scene) && userRepository.findByPhone(phone).isEmpty()) {
+            throw new BusinessException("该手机号尚未注册或未绑定任何账号", 404);
+        }
+        redis.opsForValue().set("otp_verify:" + scene + ":" + phone, code, Duration.ofSeconds(300));
+        redis.delete("otp_errors:" + scene + ":" + phone);
     }
 
     /* ── 登录 / 注册 ────────────────────────────── */
@@ -109,12 +117,24 @@ public class UsersService {
 
     @Transactional
     public LoginResult registerByPassword(String account, String password, String nickname) {
+        return registerByPassword(account, password, nickname, null);
+    }
+
+    @Transactional
+    public LoginResult registerByPassword(String account, String password, String nickname, String phone) {
         assertRegistrationAllowed();
         if (userRepository.findByAccount(account).isPresent()) {
             throw new BusinessException("该账号已被注册", 409);
         }
+        String normalizedPhone = (phone != null && !phone.isBlank()) ? phone.trim() : null;
+        if (normalizedPhone != null && userRepository.findByPhone(normalizedPhone).isPresent()) {
+            throw new BusinessException("该手机号已被其他账号绑定", 409);
+        }
         User user = new User();
         user.setAccount(account);
+        if (normalizedPhone != null) {
+            user.setPhone(normalizedPhone);
+        }
         user.setPasswordHash(passwordService.hash(password));
         user.setNickname(nickname != null && !nickname.isEmpty() ? nickname : account);
         user = userRepository.save(user);
@@ -123,11 +143,33 @@ public class UsersService {
 
     public LoginResult loginByPassword(String account, String password) {
         User user = userRepository.findByAccount(account).orElse(null);
-        if (user == null || !passwordService.verify(password, user.getPasswordHash())) {
+        if (user == null && account != null && account.matches("^1[3-9]\\d{9}$")) {
+            user = userRepository.findByPhone(account).orElse(null);
+        }
+        if (user == null || user.getPasswordHash() == null || user.getPasswordHash().isEmpty()
+                || !passwordService.verify(password, user.getPasswordHash())) {
             throw new BusinessException("账号或密码错误", 401);
         }
         assertLoginAllowed(user);
         return new LoginResult(user.getId().toString(), false, role(user));
+    }
+
+    /** 忘记密码重置：校验手机号验证码 → 设置新密码 → 递增 refresh 版本使旧会话失效 */
+    @Transactional
+    public void resetPasswordByPhone(String phone, String code, String newPassword) {
+        verifyCode(phone, "reset", code);
+        User user = userRepository.findByPhone(phone)
+                .orElseThrow(() -> new BusinessException("该手机号尚未注册或未绑定任何账号", 404));
+        assertLoginAllowed(user);
+        user.setPasswordHash(passwordService.hash(newPassword));
+        user.setUpdatedAt(java.time.OffsetDateTime.now());
+        userRepository.save(user);
+        try {
+            String key = "user:refresh_version:" + user.getId();
+            redis.opsForValue().increment(key);
+            redis.expire(key, Duration.ofDays(365));
+        } catch (Exception ignored) {
+        }
     }
 
     /** 修改密码：校验原密码 → 重新加盐哈希 → 递增 refresh 版本使其他会话失效。
@@ -224,6 +266,8 @@ public class UsersService {
         if (patch.nickname() != null) user.setNickname(patch.nickname());
         if (patch.avatar() != null) user.setAvatar(patch.avatar());
         if (patch.bio() != null) user.setBio(patch.bio());
+        boolean bodyChanged = patch.height() != null || patch.weight() != null
+                || patch.bust() != null || patch.waist() != null || patch.hip() != null;
         if (patch.height() != null) user.setHeight(patch.height());
         if (patch.weight() != null) user.setWeight(patch.weight());
         if (patch.bust() != null) user.setBust(patch.bust());
@@ -231,6 +275,19 @@ public class UsersService {
         if (patch.hip() != null) user.setHip(patch.hip());
         user.setUpdatedAt(java.time.OffsetDateTime.now());
         userRepository.save(user);
+
+        // 身材数据变更后立即清除当日 AI 搭配缓存，避免沿用旧体型结果
+        if (bodyChanged) {
+            try {
+                String shanghaiDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).toString();
+                String utcDate = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+                redis.delete(List.of(
+                        "wardrobe:outfit:" + user.getId() + ":" + shanghaiDate,
+                        "wardrobe:outfit:" + user.getId() + ":" + utcDate
+                ));
+            } catch (Exception ignored) {
+            }
+        }
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", user.getId().toString());

@@ -16,6 +16,7 @@ interface PublishModalProps {
 }
 
 const MAX_IMAGES = 9;
+const QUICK_TOPICS = ['潮流', '极简', '街头', '通勤', '日常OOTD', '约会穿搭'];
 
 export default function PublishModal({ isOpen, onClose, onSuccess, initial }: PublishModalProps) {
   const [title, setTitle] = useState('');
@@ -259,17 +260,44 @@ export default function PublishModal({ isOpen, onClose, onSuccess, initial }: Pu
 
           {/* Topics */}
           <div>
-            <label className="text-sm font-medium text-neutral-700">话题标签</label>
-            <div className="mt-1 flex flex-wrap gap-2 mb-2">
-              {topics.map(topic => (
-                <span key={topic} className="inline-flex items-center gap-1 px-2 py-1 bg-neutral-100 rounded-full text-xs">
-                  #{topic}
-                  <button onClick={() => handleRemoveTopic(topic)} className="hover:text-red-500">
-                    <X size={12} />
+            <label className="text-sm font-medium text-neutral-700">风格频道与话题标签</label>
+            <div className="mt-1.5 flex flex-wrap gap-1.5 mb-2.5">
+              {QUICK_TOPICS.map((preset) => {
+                const selected = topics.includes(preset);
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() =>
+                      selected
+                        ? handleRemoveTopic(preset)
+                        : topics.length < 10 && setTopics([...topics, preset])
+                    }
+                    className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                      selected
+                        ? 'bg-neutral-900 text-white border-neutral-900'
+                        : 'bg-neutral-50 text-neutral-500 border-neutral-200 hover:border-neutral-400'
+                    }`}
+                  >
+                    #{preset}
                   </button>
-                </span>
-              ))}
+                );
+              })}
             </div>
+            {topics.filter((t) => !QUICK_TOPICS.includes(t)).length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {topics
+                  .filter((t) => !QUICK_TOPICS.includes(t))
+                  .map(topic => (
+                    <span key={topic} className="inline-flex items-center gap-1 px-2 py-1 bg-neutral-100 rounded-full text-xs">
+                      #{topic}
+                      <button type="button" onClick={() => handleRemoveTopic(topic)} className="hover:text-red-500">
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+              </div>
+            )}
             <div className="flex gap-2">
               <input
                 type="text"

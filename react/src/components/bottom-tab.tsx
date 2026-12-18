@@ -24,6 +24,18 @@ const tabs = [
     ),
   },
   {
+    key: "studio",
+    label: "画布",
+    path: "/studio",
+    icon: (active: boolean) => (
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2 2 7l10 5 10-5-10-5z" />
+        <path d="m2 17 10 5 10-5" />
+        <path d="m2 12 10 5 10-5" />
+      </svg>
+    ),
+  },
+  {
     key: "wardrobe",
     label: "衣橱",
     path: "/wardrobe",
@@ -63,7 +75,7 @@ export default function BottomTab() {
             <button
               key={tab.key}
               onClick={() => navigate(tab.path)}
-              className={`flex flex-col items-center gap-0.5 px-5 py-1.5 rounded-xl transition-colors ${active ? "text-neutral-900" : "text-neutral-400"
+              className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors ${active ? "text-neutral-900" : "text-neutral-400"
                 }`}
             >
               {tab.icon(active)}

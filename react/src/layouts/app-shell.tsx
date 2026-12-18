@@ -1,6 +1,9 @@
+import { useEffect } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Bell, Layers } from "lucide-react";
 
 import { useAuthStore } from "@/store/auth";
+import { useNotificationStore } from "@/store/notification";
 import { logout } from "@/api/auth";
 import BottomTab from "@/components/bottom-tab";
 import { useWeather, useSchedule } from "@/hooks/use-feed";
@@ -49,6 +52,14 @@ const navItems = [
     ),
   },
   {
+    key: "studio",
+    path: "/studio",
+    label: "画布",
+    icon: (a: boolean) => (
+      <Layers size={18} strokeWidth={a ? 2.2 : 1.8} />
+    ),
+  },
+  {
     key: "wardrobe",
     path: "/wardrobe",
     label: "衣橱",
@@ -68,6 +79,14 @@ const navItems = [
         <path d="M7 12c0-1.1.9-2 2-2h.5" />
         <path d="M17 12c0-1.1-.9-2-2-2h-.5" />
       </svg>
+    ),
+  },
+  {
+    key: "notifications",
+    path: "/notifications",
+    label: "消息",
+    icon: (a: boolean) => (
+      <Bell size={18} strokeWidth={a ? 2.2 : 1.8} />
     ),
   },
   {
@@ -96,6 +115,8 @@ const pageTitles: Record<string, string> = {
   "/feed": "首页",
   "/wardrobe": "衣橱",
   "/outfit": "搭配",
+  "/studio": "穿搭画布",
+  "/notifications": "消息通知",
   "/profile": "我的",
 };
 
@@ -135,11 +156,15 @@ const quickActions = [
         viewBox="0 0 24 24"
         width="15"
       >
-        <path d="M12 2L2 7l10 5 10-5-10-5z" />
-        <path d="M2 17l10 5 10-5" />
-        <path d="M2 12l10 5 10-5" />
+        <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />
       </svg>
     ),
+  },
+  {
+    label: "穿搭画布",
+    desc: "杂志拼贴大片",
+    path: "/studio",
+    icon: <Layers size={15} strokeWidth={1.8} />,
   },
 ];
 
@@ -147,9 +172,25 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, clearAuth } = useAuthStore();
+  const { unreadCount, fetchUnreadCount, clearUnread } = useNotificationStore();
+
+  useEffect(() => {
+    fetchUnreadCount();
+  }, [pathname, fetchUnreadCount]);
+
+  useEffect(() => {
+    const onFocus = () => fetchUnreadCount();
+    const timer = setInterval(() => fetchUnreadCount(), 60_000);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [fetchUnreadCount]);
 
   const handleLogout = async () => {
     await logout(); // 通知服务端使 token 失效（fire-and-forget）
+    clearUnread();
     clearAuth(); // 清除 localStorage + Zustand store
     navigate("/");
   };
@@ -170,7 +211,19 @@ export default function AppShell() {
               衣见倾心
             </span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            <button
+              aria-label="消息通知"
+              className="relative w-8 h-8 rounded-full flex items-center justify-center text-neutral-600 hover:bg-neutral-100/80 transition-colors"
+              onClick={() => navigate("/notifications")}
+            >
+              <Bell size={17} />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center leading-none tabular-nums">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
+            </button>
             <button
               className="w-7 h-7 rounded-full bg-neutral-200 flex items-center justify-center text-xs font-medium text-neutral-600 overflow-hidden"
               onClick={() => navigate("/profile")}
@@ -246,7 +299,18 @@ export default function AppShell() {
                   <span className={active ? "text-white" : "text-neutral-400"}>
                     {item.icon(active)}
                   </span>
-                  {item.label}
+                  <span className="flex-1 text-left">{item.label}</span>
+                  {item.key === "notifications" && unreadCount > 0 && (
+                    <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none tabular-nums ${
+                        active
+                          ? "bg-white text-neutral-900"
+                          : "bg-red-500 text-white"
+                      }`}
+                    >
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -356,6 +420,18 @@ export default function AppShell() {
             <h1 className="text-sm font-medium text-neutral-500">
               {pageTitle}
             </h1>
+            <button
+              aria-label="消息通知"
+              onClick={() => navigate("/notifications")}
+              className="relative w-8 h-8 rounded-full bg-white border border-neutral-100 flex items-center justify-center text-neutral-500 hover:text-neutral-900 hover:border-neutral-300 transition-colors"
+            >
+              <Bell size={15} />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-red-500 text-white text-[9px] font-semibold flex items-center justify-center leading-none tabular-nums">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
+            </button>
           </div>
 
           <div className="flex-1">

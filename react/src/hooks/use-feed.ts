@@ -34,9 +34,18 @@ const TTL = {
 const KEYS = {
   weather: "feed:weather",
   schedule: "feed:schedule",
-  feedItems: (tab: number) => `feed:items:tab${tab}`,
+  feedItems: (tab: string, keyword = "") => `feed:items:${tab}:${keyword}`,
   wardrobeOutfit: "feed:wardrobeOutfit",
 };
+
+const FEED_PAGE_SIZE = 12;
+
+interface CachedFeedList {
+  items: FeedItem[];
+  page: number;
+  total: number;
+  hasMore: boolean;
+}
 
 // ── Weather ───────────────────────────────────────────────────
 export function useWeather() {
@@ -112,18 +121,21 @@ export function useSchedule() {
   const add = useCallback(async (body: CreateScheduleBody) => {
     await createSchedule(body);
     cache.invalidate(KEYS.schedule);
+    cache.invalidate(KEYS.wardrobeOutfit);
     refetch();
   }, [refetch]);
 
   const update = useCallback(async (id: string, body: Partial<CreateScheduleBody>) => {
     await updateSchedule(id, body);
     cache.invalidate(KEYS.schedule);
+    cache.invalidate(KEYS.wardrobeOutfit);
     refetch();
   }, [refetch]);
 
   const remove = useCallback(async (id: string) => {
     await deleteSchedule(id);
     cache.invalidate(KEYS.schedule);
+    cache.invalidate(KEYS.wardrobeOutfit);
     refetch();
   }, [refetch]);
 
@@ -187,37 +199,130 @@ export function useWardrobeOutfit(ctx?: { weather?: string; schedule?: string[] 
 }
 
 // ── Feed items ────────────────────────────────────────────────
-export function useFeedItems(tab: number) {
+export function useFeedItems(tab: string, keyword = "") {
   const cache = useCacheStore();
   const likeStore = useFeedLikeStore();
-  const key = KEYS.feedItems(tab);
-  const [data, setData] = useState<FeedItem[]>(
-    () => cache.get<FeedItem[]>(key) ?? []
-  );
-  const [loading, setLoading] = useState(data.length === 0);
-  const [error, setError] = useState<Error | null>(null);
-  const [hasMore, setHasMore] = useState(false);
+  const normalizedKw = keyword.trim();
+  const key = KEYS.feedItems(tab, normalizedKw);
 
-  const load = useCallback((invalidate = false) => {
-    if (invalidate) cache.invalidate(key);
-    setLoading(true);
-    setError(null);
-    getFeedItems({ tab: String(tab) })
-      .then((res) => {
-        cache.set(key, res.items, TTL.feedItems);
-        setData(res.items);
-        setHasMore(res.hasMore);
-        likeStore.seedMany(res.items);
+  const initialCached = cache.get<CachedFeedList>(key);
+  const [data, setData] = useState<FeedItem[]>(() => initialCached?.items ?? []);
+  const [page, setPage] = useState<number>(() => initialCached?.page ?? 1);
+  const [total, setTotal] = useState<number>(() => initialCached?.total ?? 0);
+  const [hasMore, setHasMore] = useState<boolean>(() => initialCached?.hasMore ?? false);
+  const [loading, setLoading] = useState(!initialCached);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const reqSeqRef = useRef(0);
+  const stateRef = useRef({ data, page, hasMore, loading, loadingMore });
+  stateRef.current = { data, page, hasMore, loading, loadingMore };
+
+  const loadFirstPage = useCallback(
+    (invalidateMode: "none" | "current" | "all" = "none") => {
+      if (invalidateMode === "all") {
+        cache.invalidatePrefix("feed:items:");
+      } else if (invalidateMode === "current") {
+        cache.invalidate(key);
+      } else {
+        const hit = cache.get<CachedFeedList>(key);
+        if (hit) {
+          setData(hit.items);
+          setPage(hit.page);
+          setTotal(hit.total);
+          setHasMore(hit.hasMore);
+          setLoading(false);
+          setLoadingMore(false);
+          setError(null);
+          likeStore.seedMany(hit.items);
+          return;
+        }
+      }
+
+      const seq = ++reqSeqRef.current;
+      setLoading(true);
+      setLoadingMore(false);
+      setError(null);
+
+      getFeedItems({
+        page: 1,
+        pageSize: FEED_PAGE_SIZE,
+        tab,
+        ...(normalizedKw ? { keyword: normalizedKw } : {}),
       })
-      .catch(setError)
-      .finally(() => setLoading(false));
-  }, [tab]);
+        .then((res) => {
+          const entry: CachedFeedList = {
+            items: res.items,
+            page: 1,
+            total: res.total,
+            hasMore: res.hasMore,
+          };
+          cache.set(key, entry, TTL.feedItems);
+          likeStore.seedMany(res.items);
+          if (seq !== reqSeqRef.current) return;
+          setData(res.items);
+          setPage(1);
+          setTotal(res.total);
+          setHasMore(res.hasMore);
+        })
+        .catch((err) => {
+          if (seq === reqSeqRef.current) setError(err);
+        })
+        .finally(() => {
+          if (seq === reqSeqRef.current) setLoading(false);
+        });
+    },
+    [key, tab, normalizedKw],
+  );
 
   useEffect(() => {
-    load(data.length > 0);
-  }, [tab]);
+    loadFirstPage("none");
+  }, [loadFirstPage]);
 
-  const refresh = useCallback(() => load(true), [load]);
+  const loadMore = useCallback(() => {
+    const cur = stateRef.current;
+    if (cur.loading || cur.loadingMore || !cur.hasMore) return;
 
-  return { data, loading, error, hasMore, refresh };
+    const nextPage = cur.page + 1;
+    const seq = reqSeqRef.current;
+    setLoadingMore(true);
+
+    getFeedItems({
+      page: nextPage,
+      pageSize: FEED_PAGE_SIZE,
+      tab,
+      ...(normalizedKw ? { keyword: normalizedKw } : {}),
+    })
+      .then((res) => {
+        if (seq !== reqSeqRef.current) return;
+        const existingIds = new Set(cur.data.map((i) => i.id));
+        const appended = res.items.filter((i) => !existingIds.has(i.id));
+        const merged = [...cur.data, ...appended];
+        const entry: CachedFeedList = {
+          items: merged,
+          page: nextPage,
+          total: res.total,
+          hasMore: res.hasMore,
+        };
+        cache.set(key, entry, TTL.feedItems);
+        likeStore.seedMany(res.items);
+        setData(merged);
+        setPage(nextPage);
+        setTotal(res.total);
+        setHasMore(res.hasMore);
+      })
+      .catch((err) => {
+        if (seq === reqSeqRef.current) setError(err);
+      })
+      .finally(() => {
+        if (seq === reqSeqRef.current) setLoadingMore(false);
+      });
+  }, [key, tab, normalizedKw]);
+
+  const refresh = useCallback(
+    (invalidateAll = false) => loadFirstPage(invalidateAll ? "all" : "current"),
+    [loadFirstPage],
+  );
+
+  return { data, total, loading, loadingMore, error, hasMore, loadMore, refresh };
 }

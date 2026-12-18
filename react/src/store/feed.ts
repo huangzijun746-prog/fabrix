@@ -5,12 +5,18 @@
 
 import { create } from "zustand";
 
+export type FeedTabKey = "all" | "trend" | "minimal" | "street" | "office";
+
 interface FeedUIState {
-  activeTab: number;
-  setActiveTab: (tab: number) => void;
+  activeTab: FeedTabKey;
+  keyword: string;
+  setActiveTab: (tab: FeedTabKey) => void;
+  setKeyword: (keyword: string) => void;
 }
 
 export const useFeedStore = create<FeedUIState>()((set) => ({
-  activeTab: 0,
+  activeTab: "all",
+  keyword: "",
   setActiveTab: (tab) => set({ activeTab: tab }),
+  setKeyword: (keyword) => set({ keyword }),
 }));

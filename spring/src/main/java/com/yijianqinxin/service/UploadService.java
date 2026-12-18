@@ -120,6 +120,85 @@ public class UploadService {
         }
     }
 
+    /** 代理结果：图片字节与 Content-Type */
+    public record ProxiedImage(byte[] bytes, String contentType) {}
+
+    /**
+     * 同源图片代理读取（仅供前端 Canvas 导出、取色与已有衣物去背景，避免 OSS 未配 CORS 导致画布污染）。
+     * 严格限制仅允许代理受信任的 OSS / 公网图床域名，禁止访问内网地址以防 SSRF。
+     */
+    public ProxiedImage fetchTrustedImage(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            throw new BusinessException("缺少图片地址", 400);
+        }
+        URI uri;
+        try {
+            uri = URI.create(rawUrl.trim());
+        } catch (Exception e) {
+            throw new BusinessException("图片地址格式不正确", 400);
+        }
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+        if (!("http".equals(scheme) || "https".equals(scheme)) || host.isEmpty()) {
+            throw new BusinessException("不支持的图片协议", 400);
+        }
+        if (!isTrustedImageHost(host)) {
+            throw new BusinessException("不允许代理该图片域名", 403);
+        }
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(uri)
+                    .timeout(Duration.ofSeconds(20))
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> res = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                throw new BusinessException("读取图片失败 (" + res.statusCode() + ")", 502);
+            }
+            byte[] data = res.body();
+            if (data == null || data.length == 0) {
+                throw new BusinessException("图片内容为空", 502);
+            }
+            if (data.length > 15 * 1024 * 1024) {
+                throw new BusinessException("图片体积超过 15MB 限制", 413);
+            }
+            String ct = res.headers().firstValue("content-type").orElse("image/png");
+            if (!ct.toLowerCase(Locale.ROOT).startsWith("image/")) {
+                throw new BusinessException("目标资源不是图片", 400);
+            }
+            return new ProxiedImage(data, ct);
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("代理读取图片异常 url={}: {}", rawUrl, e.getMessage());
+            throw new BusinessException("读取图片失败", 502);
+        }
+    }
+
+    private boolean isTrustedImageHost(String host) {
+        if ("localhost".equals(host) || host.endsWith(".local")
+                || host.startsWith("127.") || host.startsWith("10.")
+                || host.startsWith("192.168.") || host.startsWith("169.254.")
+                || host.equals("0.0.0.0") || host.equals("::1")) {
+            return false;
+        }
+        if (!bucket.isEmpty() && !endpoint.isEmpty()
+                && host.equals((bucket + "." + endpoint).toLowerCase(Locale.ROOT))) {
+            return true;
+        }
+        if (!publicBaseUrl.isEmpty()) {
+            try {
+                String pubHost = URI.create(publicBaseUrl).getHost();
+                if (pubHost != null && host.equals(pubHost.toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return host.endsWith(".aliyuncs.com") || host.endsWith(".myqcloud.com")
+                || host.endsWith(".qiniucdn.com") || host.endsWith(".unsplash.com");
+    }
+
     /* ── 内部 ───────────────────────────────── */
 
     private static String resolveEndpoint(String region, String endpointEnv) {

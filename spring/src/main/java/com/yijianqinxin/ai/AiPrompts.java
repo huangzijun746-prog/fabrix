@@ -127,8 +127,12 @@ public final class AiPrompts {
             + "6. 先确认照片是不是「一个人穿在身上的完整搭配」。如果只是单件衣物平铺、只有局部、或者根本看不清搭配关系，就直接给 20-35 分，并在 verdict 里写明「照片看不出完整穿搭」，不要凭想象补全出一套衣服来评。\n\n"
             + CRITIQUE_RUBRIC;
 
-    /** 「自己搭」点评：带单品实物照 + 品类/颜色/标签元数据 */
+    /** 「自己搭」点评：带单品实物照 + 品类/颜色/标签元数据 + 用户身材画像 */
     public static AiClient.ChatCompletion buildOutfitCritiqueMessages(List<CritiqueItem> items) {
+        return buildOutfitCritiqueMessages(items, null);
+    }
+
+    public static AiClient.ChatCompletion buildOutfitCritiqueMessages(List<CritiqueItem> items, BodyProfile body) {
         StringBuilder list = new StringBuilder();
         for (int idx = 0; idx < items.size(); idx++) {
             CritiqueItem i = items.get(idx);
@@ -142,8 +146,12 @@ public final class AiPrompts {
         }
 
         StringBuilder text = new StringBuilder();
+        String bodyDesc = describeBodyProfile(body);
+        if (!bodyDesc.isEmpty()) {
+            text.append("用户身材画像：").append(bodyDesc).append("\n");
+        }
         text.append("用户挑选的这套穿搭共 ").append(items.size()).append(" 件：\n")
-            .append(list).append("\n下面是这几件单品的实物照片，请结合照片点评这套组合。");
+            .append(list).append("\n下面是这几件单品的实物照片，请结合照片与用户身材特点点评这套组合。");
 
         List<AiClient.ContentPart> content = new ArrayList<>();
         content.add(AiClient.ContentPart.text(text.toString()));
@@ -159,13 +167,21 @@ public final class AiPrompts {
         );
     }
 
-    /** 「今日实拍」点评：带一张全身照 */
+    /** 「今日实拍」点评：带一张全身照 + 用户身材画像 */
     public static AiClient.ChatCompletion buildWornLookCritiqueMessages(String photoUrl) {
+        return buildWornLookCritiqueMessages(photoUrl, null);
+    }
+
+    public static AiClient.ChatCompletion buildWornLookCritiqueMessages(String photoUrl, BodyProfile body) {
+        String bodyDesc = describeBodyProfile(body);
+        String promptText = bodyDesc.isEmpty()
+                ? "请点评我今天这身穿搭。"
+                : "用户身材画像：" + bodyDesc + "\n请结合我的身材比例与版型合身度，点评我今天这身穿搭。";
         return new AiClient.ChatCompletion(
                 List.of(
                         AiClient.ChatMessage.text("system", WORN_LOOK_CRITIQUE_SYSTEM),
                         AiClient.ChatMessage.parts("user", List.of(
-                                AiClient.ContentPart.text("请点评我今天这身穿搭。"),
+                                AiClient.ContentPart.text(promptText),
                                 AiClient.ContentPart.image(photoUrl)
                         ))
                 ),
@@ -190,20 +206,24 @@ public final class AiPrompts {
     /** 风格向量（搭配上下文用） */
     public record Vector(int formal, int minimal, int street, int classic, int cool) {}
 
+    /** 用户身材数据（身高/体重/胸围/腰围/臀围） */
+    public record BodyProfile(Double height, Double weight, Double bust, Double waist, Double hip) {}
+
     /** 搭配请求上下文 */
     public record OutfitContext(String weather, List<String> scheduleLabels,
                                 List<OutfitWardrobeItem> wardrobeItems,
-                                Double height, Double weight) {}
+                                BodyProfile body) {}
 
     public static AiClient.ChatCompletion buildOutfitMessages(OutfitContext ctx) {
         String systemPrompt = BRAND_IDENTITY + """
 
-                你是 衣见倾心 的 AI 穿搭师。根据用户的衣橱单品、天气、日程安排，为用户搭配一套今日穿搭方案。
+                你是 衣见倾心 的 AI 穿搭师。根据用户的衣橱单品、天气、日程安排以及身材体型数据，为用户搭配一套今日穿搭方案。
 
                 ## 规则
                 - 必须凑齐一套完整穿搭：优先「上衣 + 下装 + 鞋子」三件都选上；天气冷时加外套，配饰可选
                 - 严格按天气温度选衣物：低温（≤20°C）不选短裤短裙等清凉单品；高温（>28°C）不选外套
                 - 每件单品的穿搭角色必须与它的实际品类一致（鞋就是鞋子，不能当上衣）
+                - 结合用户的身高体重、三围与体型特征，优先挑选版型合身、扬长避短且能优化身材比例的单品组合
                 - 给出一句简洁的搭配理由（60 字以内），说明为什么这样搭
                 - 考虑日程场景匹配、单品颜色和风格协调
                 - 返回 JSON，不要任何其他文字
@@ -223,11 +243,9 @@ public final class AiPrompts {
         if (ctx.scheduleLabels() != null && !ctx.scheduleLabels().isEmpty()) {
             userPrompt.append("今日日程：").append(String.join("、", ctx.scheduleLabels())).append('\n');
         }
-        if (ctx.height() != null || ctx.weight() != null) {
-            List<String> parts = new ArrayList<>();
-            if (ctx.height() != null) parts.add("身高" + stripZero(ctx.height()) + "cm");
-            if (ctx.weight() != null) parts.add("体重" + stripZero(ctx.weight()) + "kg");
-            if (!parts.isEmpty()) userPrompt.append("用户信息：").append(String.join("，", parts)).append('\n');
+        String bodyDesc = describeBodyProfile(ctx.body());
+        if (!bodyDesc.isEmpty()) {
+            userPrompt.append("用户身材画像：").append(bodyDesc).append('\n');
         }
         userPrompt.append("\n衣橱单品：\n");
         for (OutfitWardrobeItem item : ctx.wardrobeItems()) {
@@ -253,6 +271,59 @@ public final class AiPrompts {
                 ),
                 0.7, 512
         );
+    }
+
+    /** 将身高/体重/胸腰臀三围转换为可供大模型直接利用的身材画像与体型版型提示 */
+    public static String describeBodyProfile(BodyProfile body) {
+        if (body == null) return "";
+        List<String> parts = new ArrayList<>();
+        if (body.height() != null) parts.add("身高" + stripZero(body.height()) + "cm");
+        if (body.weight() != null) parts.add("体重" + stripZero(body.weight()) + "kg");
+        if (body.bust() != null) parts.add("胸围" + stripZero(body.bust()) + "cm");
+        if (body.waist() != null) parts.add("腰围" + stripZero(body.waist()) + "cm");
+        if (body.hip() != null) parts.add("臀围" + stripZero(body.hip()) + "cm");
+        if (parts.isEmpty()) return "";
+
+        StringBuilder sb = new StringBuilder(String.join("，", parts));
+
+        if (body.height() != null && body.weight() != null && body.height() > 0) {
+            double h = body.height() / 100.0;
+            double bmi = body.weight() / (h * h);
+            String bmiHint = bmi < 18.5 ? "偏纤瘦（可适当叠穿增加层次感）"
+                    : bmi < 24.0 ? "身材匀称"
+                    : "偏丰满（优选垂坠利落、纵向拉长比例的版型）";
+            sb.append("；体型参考：").append(bmiHint);
+        }
+
+        if (body.bust() != null && body.waist() != null && body.hip() != null
+                && body.bust() > 0 && body.hip() > 0) {
+            double bust = body.bust();
+            double waist = body.waist();
+            double hip = body.hip();
+            double waistToHip = waist / hip;
+            double waistToBust = waist / bust;
+
+            String shape;
+            String tip;
+            if (Math.abs(bust - hip) <= 5.0 && waistToHip <= 0.76 && waistToBust <= 0.76) {
+                shape = "沙漏型";
+                tip = "腰臀曲线明显，适合收腰或高腰线单品凸显比例";
+            } else if (hip - bust >= 5.0) {
+                shape = "梨型";
+                tip = "下半身量感偏重，适合上浅下深、上身增加视觉焦点，下装优选高腰A字或直筒阔腿修饰臀胯";
+            } else if (bust - hip >= 5.0) {
+                shape = "倒三角型";
+                tip = "肩胸偏宽，适合简洁V领或垂坠感上装弱化上身量感，下装可用阔腿/微喇平衡比例";
+            } else if (waistToHip >= 0.85 && waistToBust >= 0.85) {
+                shape = "苹果型";
+                tip = "腰腹较圆润，适合微宽松H型/V领与顺色纵向延伸线条，避免紧勒腰部";
+            } else {
+                shape = "直筒H型";
+                tip = "上下围度均衡，适合通过叠穿、高腰线或材质对比塑造层次与腰线";
+            }
+            sb.append("；三围特征：").append(shape).append("（").append(tip).append("）");
+        }
+        return sb.toString();
     }
 
     /** 165.0 → "165"（对齐 JS 模板字符串的数字隐式转换） */

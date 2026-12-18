@@ -59,8 +59,9 @@ public class FeedController {
             HttpServletRequest request,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize,
-            @RequestParam(value = "tab", required = false) String tab) {
-        Map<String, Object> data = feedService.getFeedItems(page, pageSize, uid(request));
+            @RequestParam(value = "tab", required = false) String tab,
+            @RequestParam(value = "keyword", required = false) String keyword) {
+        Map<String, Object> data = feedService.getFeedItems(page, pageSize, uid(request), tab, keyword);
         return ApiResponse.ok(data, "获取风格流成功");
     }
 

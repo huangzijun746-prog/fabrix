@@ -16,6 +16,7 @@
     "@heroui/select": "2.4.33",
     "@heroui/system": "2.4.28",
     "@heroui/theme": "2.4.26",
+    "@imgly/background-removal": "^1.7.0",
     "@react-types/shared": "3.33.1",
     "@tailwindcss/postcss": "4.1.11",
     "@tailwindcss/typography": "^0.5.19",

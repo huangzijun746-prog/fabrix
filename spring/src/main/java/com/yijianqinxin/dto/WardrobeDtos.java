@@ -49,8 +49,9 @@ public final class WardrobeDtos {
             Boolean aiGenerated,
             AiAnalysis aiAnalysis) {}
 
-    /** 更新衣物（对齐 PatchItemSchema，全字段可选） */
+    /** 更新衣物（对齐 PatchItemSchema，全字段可选；支持抠图后替换图片） */
     public record PatchItemRequest(
+            @org.hibernate.validator.constraints.URL(message = "图片地址格式不正确") String image,
             @Size(min = 1, max = 200) String title,
             String desc,
             List<String> tags,
